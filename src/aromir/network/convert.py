@@ -96,9 +96,11 @@ def settings(checkpoint: dict[str, Any]) -> tuple[Architecture, InputSettings]:
             f"the checkpoint's constructor has settings aromir does not know: {sorted(constructor)}"
         )
         raise ValueError(msg)
-    primitive_keys = {"angle_choice", "dihedral_encoding"} & checkpoint.keys()
-    if len(primitive_keys) == 1:
-        msg = f"the checkpoint names {sorted(primitive_keys)} without the other primitive setting"
+    every_key = set(PrimitiveSettings.model_fields)
+    primitive_keys = every_key & checkpoint.keys()
+    # checkpoints from before the linear reference name the other two and used the lab's
+    if primitive_keys not in (set(), {"angle_choice", "dihedral_encoding"}, every_key):
+        msg = f"the checkpoint names {sorted(primitive_keys)} without the other primitive settings"
         raise ValueError(msg)
     primitives = PrimitiveSettings(**{key: checkpoint[key] for key in primitive_keys})
     inputs = InputSettings(

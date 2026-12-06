@@ -38,4 +38,8 @@ class ResponseError(AromirError):
 
 
 class InternalCoordinatesError(AromirError):
-    """The Wilson B matrix is not one of exactly 3N − 6 internal directions, or not finite."""
+    """The primitives cannot be built as the networks need them.
+
+    The Wilson B matrix is not one of exactly 3N − 6 internal directions or not finite, or
+    the molecule does not fix a linear centre's reference.
+    """

@@ -10,7 +10,9 @@ geomeTRIC keeps two of the three angles at a planar centre and chooses by atom n
 two atom orders of one molecule get different primitives. The ``canonical`` angle choice
 builds the primitives on the atoms in a canonical order instead. A dihedral near ±π jumps
 by 2π under a tiny distortion; the ``cos`` encoding gives the features cos φ, which does
-not jump, and ``cossin`` adds sin φ.
+not jump, and ``cossin`` adds sin φ. geomeTRIC builds a linear centre's two bends on a lab
+axis, so their rows turn with the molecule's orientation; the ``molecule`` linear reference
+builds them on a direction of the molecule instead, and changes nothing elsewhere.
 """
 
 from __future__ import annotations
@@ -54,6 +56,16 @@ OTHER: Final = 5
 
 _PARITY_TOLERANCE: Final = 1e-6
 
+_AXIS_GAP: Final = 1e-6
+"""A linear reference's two perpendicular second moments must differ by more than this
+share of the larger: rounding turns the axis by about 1e-16 over their gap. Over the 315
+linear centres of the networks' training corpus the smallest gap is 0.43."""
+
+_SIGN_TIE: Final = 1e-9
+"""A third moment within this share of its scale is a symmetry's zero, and the listing sets
+the sign. A rotation changes it by rounding, 1e-15; over the corpus the smallest is 9e-7,
+phenylacetylene's and its kin's near-symmetry."""
+
 _SMALLEST_REAL: Final = 1e-6
 """Singular value 3N − 6 of B, as a share of the largest, must lie above this. A real value
 falls with the length of the molecule — 1.0e-2 at the least over the 1,240 molecules of the
@@ -81,6 +93,7 @@ class PrimitiveSettings(BaseModel):
 
     angle_choice: Literal["geometric", "canonical"] = "geometric"
     dihedral_encoding: Literal["raw", "cos", "cossin"] = "raw"
+    linear_reference: Literal["lab", "molecule"] = "lab"
 
 
 @dataclass(frozen=True, eq=False)
@@ -92,12 +105,14 @@ class Primitives:
         built_on: The geometry in the order the primitives number its atoms.
         order: ``built_on``'s atom k is the input geometry's atom ``order[k]``.
         wilson_b: The Wilson B matrix (K, 3N), columns in the input geometry's atom order.
+        linear_reference: Where the linear bends' reference comes from.
     """
 
     internals: list[Primitive]
     built_on: Geometry
     order: NDArray[np.int64]
     wilson_b: FloatArray
+    linear_reference: Literal["lab", "molecule"]
 
     def atoms(self, index: int) -> tuple[int, ...]:
         """Return a primitive's atoms as indices into ``built_on``."""
@@ -151,10 +166,75 @@ def build(geometry: Geometry, settings: PrimitiveSettings) -> Primitives:
         order = np.arange(geometry.n_atoms)
     built_on = geometry.reordered(order.tolist())
     coordinates = _geometric_coordinates(built_on)
+    set_linear_references(coordinates.Internals, built_on.coords_bohr, settings.linear_reference)
     b_built = np.asarray(coordinates.wilsonB(built_on.coords_bohr.ravel()), dtype=float)
     wilson_b = np.empty_like(b_built)
     wilson_b[:, (3 * order[:, None] + np.arange(3)).ravel()] = b_built
-    return Primitives(list(coordinates.Internals), built_on, order, wilson_b)
+    return Primitives(
+        list(coordinates.Internals), built_on, order, wilson_b, settings.linear_reference
+    )
+
+
+def linear_reference(coords_bohr: FloatArray, centre: tuple[int, int, int]) -> FloatArray:
+    """Return the reference direction of a linear centre a–b–c, from the atoms around it.
+
+    geomeTRIC builds a linear centre's two bends on the lab axis least parallel to a–c, so
+    their B rows turn with the molecule's orientation. This direction is the principal axis
+    of the other atoms' second moment perpendicular to a–c about b, each weighted 1/r² so
+    that the near ones decide. Its sign makes the weighted third moment along it positive;
+    where a symmetry makes that vanish, the first atom in the listing that lies off the plane
+    through the axis puts itself on the positive side. Near a symmetry the sign follows the
+    geometry's small asymmetry; at an exact one the two signs are images of each other.
+
+    Args:
+        coords_bohr: (N, 3), the geometry the primitives are evaluated at.
+        centre: The atom indices a, b, c, b the middle atom.
+
+    Raises:
+        InternalCoordinatesError: The atoms around the centre are symmetric about its axis,
+            or there are none off it: no direction of the molecule is singled out.
+    """
+    a, b, c = centre
+    x = np.asarray(coords_bohr, dtype=float).reshape(-1, 3)
+    axis = x[c] - x[a]
+    axis = axis / np.linalg.norm(axis)
+    offsets = np.delete(x, b, axis=0) - x[b]
+    across = offsets - np.outer(offsets @ axis, axis)
+    weights = 1.0 / np.einsum("ij,ij->i", offsets, offsets)
+    values, vectors = np.linalg.eigh((weights[:, None] * across).T @ across)
+    if values[2] - values[1] <= _AXIS_GAP * values[2]:
+        msg = (
+            f"linear centre {a}-{b}-{c}: the atoms around it are symmetric about its axis "
+            f"(perpendicular second moments {values[1]:.3e} and {values[2]:.3e}), so no "
+            "direction of the molecule fixes the reference of its bends"
+        )
+        raise InternalCoordinatesError(msg)
+    reference = vectors[:, 2]
+    along = across @ reference
+    third = float(weights @ along**3)
+    if abs(third) > _SIGN_TIE * float(weights @ np.abs(along) ** 3):
+        sign = np.sign(third)
+    else:
+        sign = np.sign(along[np.flatnonzero(np.abs(along) > _SIGN_TIE * np.abs(along).max())[0]])
+    return np.asarray(sign * reference, dtype=float)
+
+
+def set_linear_references(
+    internals: list[Primitive],
+    coords_bohr: FloatArray,
+    choice: Literal["lab", "molecule"],
+) -> None:
+    """Give every linear bend among ``internals`` the reference ``choice`` names.
+
+    Under ``lab`` geomeTRIC keeps its own, which it sets at its first evaluation; under
+    ``molecule`` each bend gets ``linear_reference`` of its centre at ``coords_bohr``.
+    """
+    if choice == "lab":
+        return
+    for primitive in internals:
+        if isinstance(primitive, LinearAngle):
+            primitive.e0 = linear_reference(coords_bohr, (primitive.a, primitive.b, primitive.c))
+            primitive.stored_dot2 = 0.0
 
 
 def pseudo_inverse(wilson_b: FloatArray) -> FloatArray:
@@ -238,7 +318,10 @@ def parities(primitives: Primitives) -> tuple[NDArray[np.bool_], FloatArray]:
     coordinates = _geometric_coordinates(primitives.built_on)
     x = primitives.built_on.coords_bohr
     mirror = np.diag([1.0, 1.0, -1.0])
+    set_linear_references(coordinates.Internals, x, primitives.linear_reference)
     b_here = np.asarray(coordinates.wilsonB(x.ravel()))
+    # the molecule's reference is mirrored with it
+    set_linear_references(coordinates.Internals, x @ mirror, primitives.linear_reference)
     b_mirrored = np.asarray(coordinates.wilsonB((x @ mirror).ravel()))
     expected = (b_here.reshape(len(b_here), -1, 3) @ mirror).reshape(len(b_here), -1)
     norms = np.linalg.norm(b_mirrored, axis=1) * np.linalg.norm(expected, axis=1) + 1e-300
