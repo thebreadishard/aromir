@@ -17,6 +17,7 @@ from aromir.own_spread import Change
 from support import random_hessian
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
     from types import ModuleType
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "invariance_gate.py"
@@ -27,7 +28,7 @@ WATER = Geometry(
 
 
 @pytest.fixture(scope="module")
-def gate_script() -> ModuleType:
+def gate_script() -> Iterator[ModuleType]:
     spec = importlib.util.spec_from_file_location("invariance_gate", SCRIPT)
     if spec is None or spec.loader is None:
         msg = f"cannot load {SCRIPT}"
@@ -35,7 +36,9 @@ def gate_script() -> ModuleType:
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
-    return module
+    yield module
+    del sys.modules[spec.name]
+    sys.path.remove(str(SCRIPT.parent))  # the script puts its folder first
 
 
 def water(gate_script: ModuleType) -> object:
@@ -57,6 +60,10 @@ class Refusing:
 
 class Answering:
     """A gate that builds and corrects every presentation."""
+
+    def corrected(self, *_: object) -> None:
+        """Correct nothing the test looks at."""
+        return
 
     def inputs(self, *_: object) -> None:
         """Build nothing the replaced gauge code will look at."""

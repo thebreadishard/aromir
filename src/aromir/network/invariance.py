@@ -13,10 +13,11 @@ the sine puts the convention's sign back on an odd pair's output. Every other nu
 network reads must be equal once atoms and primitives are matched: the pair list, its
 classes and features, the low-level force constants of each pair in the order the head
 reads them (``model.force_constant_inputs``) and the pooling; the atom inputs must move with
-the presentation. The parities and sines are judged when they are built, which is for a
-network with the parity-odd factor: there an even primitive has no sine to carry a sign,
-so its row may not turn. A network without that factor reads F_pq and the pair features
-signed, so a turned row shows in those. The inputs are compared over the primitives
+the presentation. For a network with the parity-odd factor the parities and sines are
+judged too, and an even primitive, which has no sine to carry a sign, may not turn its
+row. A network without that factor has nothing to turn its output's sign with, so no row
+may turn: its signed inputs need not show the turn (a coupling and a dihedral's sign can
+both be zero by symmetry). The inputs are compared over the primitives
 matched on both sides, so one missing primitive does not hide the other differences.
 """
 
@@ -56,6 +57,7 @@ COUNTED: Final = (
     "pairs_one_side",
     "pairs_listed_twice",
     "even_rows_turned",
+    "rows_turned_without_parity",
 )
 """Judged as counts: any one fails the presentation."""
 
@@ -66,6 +68,8 @@ class Inputs:
 
     Attributes:
         low: (P, 3) what ``model.force_constant_inputs`` gives the head.
+        parity_odd: Whether the head has the parity-odd factor; it decides what a turned
+            row breaks.
         Every other attribute is the ``NetworkInputs`` field of the same name.
     """
 
@@ -82,10 +86,18 @@ class Inputs:
     odd: NDArray[np.bool_]
     sines: FloatArray
     low: FloatArray
+    parity_odd: bool
 
 
 def as_arrays(built: NetworkInputs, *, parity_odd: bool) -> Inputs:
-    """Return a molecule's inputs as arrays."""
+    """Return a molecule's inputs as arrays.
+
+    Raises:
+        ValueError: A head with the parity-odd factor, on inputs built without parities.
+    """
+    if parity_odd and built.odd.numel() != built.wilson_b.shape[0]:
+        msg = "a head with the parity-odd factor reads parities: build with parity=True"
+        raise ValueError(msg)
 
     def floats(tensor: object) -> FloatArray:
         return np.asarray(tensor, dtype=float)
@@ -104,6 +116,7 @@ def as_arrays(built: NetworkInputs, *, parity_odd: bool) -> Inputs:
         odd=np.asarray(built.odd, dtype=bool),
         sines=floats(built.sines),
         low=floats(force_constant_inputs(built, parity_odd=parity_odd).detach()),
+        parity_odd=parity_odd,
     )
 
 
@@ -207,11 +220,18 @@ def primitive_gaps(stored: Inputs, presented: Inputs, change: Change) -> dict[st
 
 
 def parity_gaps(stored: Inputs, presented: Inputs, match: Match) -> dict[str, float]:
-    """Return the parities' and sines' gaps and the even rows turned; none when not built."""
-    if stored.odd.size == 0 and presented.odd.size == 0:
-        return {}
+    """Return what the rows turned break, by whether the head has the parity-odd factor.
+
+    Raises:
+        ValueError: The two presentations were read by different heads.
+    """
+    if stored.parity_odd != presented.parity_odd:
+        msg = "one presentation was read with the parity-odd factor and the other without"
+        raise ValueError(msg)
     mine = np.flatnonzero(match.index >= 0)
     theirs, sign = match.index[mine], match.sign[mine]
+    if not stored.parity_odd:
+        return {"rows_turned_without_parity": float((sign < 0).sum())}
     return {
         "even_rows_turned": float(((sign < 0) & ~stored.odd[mine]).sum()),
         "sines": gap(sign * stored.sines[mine], presented.sines[theirs]),

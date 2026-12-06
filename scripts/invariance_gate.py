@@ -131,11 +131,17 @@ class Gate:
         built = inputs.build(geometry, hessian, self.settings)
         return invariance.as_arrays(built, parity_odd=self.parity_odd)
 
-    def bands(self, molecule: Molecule, change: Change | None) -> list[FloatArray]:
-        """Return each seed's corrected bands and then the seeds' mean, in the molecule's frame."""
+    def corrected(self, molecule: Molecule, change: Change | None) -> release.Corrections:
+        """Return the networks' corrections of the molecule as ``change`` presents it."""
         geometry, hessian = molecule.geometry, molecule.hessian
         presented = (geometry, hessian) if change is None else change.apply(geometry, hessian)
-        found = self.loaded.corrections(*presented)
+        return self.loaded.corrections(*presented)
+
+    def bands(
+        self, molecule: Molecule, change: Change | None, found: release.Corrections
+    ) -> list[FloatArray]:
+        """Return each seed's corrected bands and then the seeds' mean, in the molecule's frame."""
+        geometry, hessian = molecule.geometry, molecule.hessian
         back = [
             delta if change is None else change.undo(delta)
             for delta in (*found.per_seed, found.mean)
@@ -155,10 +161,11 @@ def presentation_row(
     # gauge code must raise, not pass for a molecule the networks declined.
     try:
         built = gate.inputs(*change.apply(molecule.geometry, molecule.hessian))
-        bands = gate.bands(molecule, change)
+        corrected = gate.corrected(molecule, change)
     except UNBUILT as error:
         return row | {"refused": f"{type(error).__name__}: {error}", "passed": False}
     found = invariance.gaps(reference["inputs"], built, change)
+    bands = gate.bands(molecule, change, corrected)
     moved = [
         float(np.abs(here - there).max())
         for here, there in zip(bands, reference["bands"], strict=True)
@@ -169,7 +176,7 @@ def presentation_row(
         "failing": failing,
         "seed_max_cm": max(moved[:-1]),
         "seed_mean_cm": moved[-1],
-        "passed": not failing and max(moved) <= BAND_TOLERANCE_CM,
+        "passed": not failing and all(m <= BAND_TOLERANCE_CM for m in moved),  # NaN fails
     }
 
 
@@ -178,7 +185,7 @@ def check_molecule(gate: Gate, molecule: Molecule) -> dict[str, Any]:
     graph = graph_of(molecule.smiles, molecule.geometry)
     reference = {
         "inputs": gate.inputs(molecule.geometry, molecule.hessian),
-        "bands": gate.bands(molecule, None),
+        "bands": gate.bands(molecule, None, gate.corrected(molecule, None)),
     }
     rows = [
         presentation_row(gate, molecule, change, reference)

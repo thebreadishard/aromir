@@ -57,6 +57,7 @@ def synthetic(rng: np.random.Generator, *, unsigned: bool) -> invariance.Inputs:
         pool=rng.random((N_PRIMITIVES, N_ATOMS)),
         odd=np.ones(N_PRIMITIVES, dtype=bool),
         sines=rng.normal(size=N_PRIMITIVES),
+        parity_odd=unsigned,
         low=triple(force, pairs, unsigned=unsigned),
     )
 
@@ -93,6 +94,7 @@ def presented(
         pool=molecule.pool[order][:, atoms],
         odd=molecule.odd[order],
         sines=(signs * molecule.sines)[order],
+        parity_odd=unsigned,
         low=triple(force, pairs, unsigned=unsigned),
     )
 
@@ -137,7 +139,20 @@ def test_a_sine_that_ignores_its_turned_row_fails(rng: np.random.Generator) -> N
 def test_a_signed_f_pq_fails_when_a_row_turns(rng: np.random.Generator) -> None:
     molecule, change = synthetic(rng, unsigned=False), a_change(rng)
     other = presented(molecule, change, np.arange(N_PRIMITIVES), SIGNS, unsigned=False)
-    assert invariance.failing(invariance.gaps(molecule, other, change)) == ["pair_force_constants"]
+    found = invariance.failing(invariance.gaps(molecule, other, change))
+    assert found == ["rows_turned_without_parity", "pair_force_constants"]
+
+
+def test_a_turned_row_the_signed_inputs_miss_fails_without_the_parity_factor(
+    rng: np.random.Generator,
+) -> None:
+    """Fail a turned row whose couplings are all zero, as a symmetry can make them."""
+    molecule, change = synthetic(rng, unsigned=False), a_change(rng)
+    molecule.force_constants[:] = np.diag(np.diag(molecule.force_constants))
+    molecule.low[:] = triple(molecule.force_constants, molecule.pairs, unsigned=False)
+    other = presented(molecule, change, np.arange(N_PRIMITIVES), SIGNS, unsigned=False)
+    found = invariance.failing(invariance.gaps(molecule, other, change))
+    assert found == ["rows_turned_without_parity"]
 
 
 def test_a_reversed_pair_fails_on_the_head_force_constants_only(rng: np.random.Generator) -> None:
@@ -221,7 +236,7 @@ def test_a_pair_listed_twice_fails(rng: np.random.Generator) -> None:
             | {k: np.concatenate([getattr(other, k)[:1] + 1, getattr(other, k)]) for k in columns}
         )
     )
-    twice.pairs[0] = other.pairs[0]
+    twice.pairs[0] = other.pairs[0][::-1]
     found = invariance.gaps(molecule, twice, change)
     assert found["pairs_listed_twice"] == 1
     assert "pairs_listed_twice" in invariance.failing(found)
@@ -257,7 +272,13 @@ def test_force_constant_inputs_unsign_only_mixed_pairs() -> None:
     np.testing.assert_array_equal(unsigned, [2.0, 3.0, -5.0])  # (1, 2) is even-even
 
 
-def test_parities_are_judged_only_when_built() -> None:
+def test_a_parity_odd_head_without_parities_is_refused() -> None:
+    built = inputs.build(WATER, random_hessian(3, seed=1), inputs.InputSettings())
+    with pytest.raises(ValueError, match="parity=True"):
+        invariance.as_arrays(built, parity_odd=True)
+
+
+def test_a_head_without_the_parity_factor_judges_turned_rows_not_parities() -> None:
     hessian, change = random_hessian(3, seed=1), Change("mirror", "mirror image", MIRROR, (0, 1, 2))
     settings = inputs.InputSettings()
     here = invariance.as_arrays(inputs.build(WATER, hessian, settings), parity_odd=False)
@@ -266,6 +287,7 @@ def test_parities_are_judged_only_when_built() -> None:
     )
     found = invariance.gaps(here, there, change)
     assert not {"sines", "odd", "even_rows_turned"} & found.keys()
+    assert found["rows_turned_without_parity"] == 0
     assert invariance.failing(found) == []
 
 
