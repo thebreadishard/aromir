@@ -388,7 +388,7 @@ class CationTest(BaseModel):
     with_cm: float = Field(ge=0, allow_inf_nan=False)
     n_networks: int = Field(ge=1)
     source: str = Field(min_length=1)
-    recipe_version: str | None = Field(default=None, min_length=1)
+    recipe_version: str | None = Field(default=None, pattern=r"^\d+(\.\d+)*$")
 
 
 def _standardised(smiles: list[str]) -> list[str]:

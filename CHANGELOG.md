@@ -73,8 +73,8 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Changed
 
 - Network v1.5 replaces v1.4 inside the package (`release.BUNDLED_VERSION`), again as its
-  release networks (1253 labelled entries: 1199 distinct neutral molecules and the radical
-  cations of 50) with the errors and licence of its measurement networks, measured with
+  release networks (1253 labelled entries: 1203 neutral entries, which hold 1199 distinct
+  molecules, and the radical cations of 50) with the errors and licence of its measurement networks, measured with
   `aromir evaluate` on v1.4's two test sets; v1.4 and v1.3 stay in the package for
   `--release`. The training project's search chose its recipe on a selection set of its own,
   and the recipe was promoted over v1.4 on those test sets; its measurement networks
@@ -98,17 +98,19 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   which was not repeated for v1.5, and the certificate says it was made with v1.4's recipe.
 - A cation test may name the network version whose recipe it was made with
   (`recipe_version`), when it is not the version of the record that carries it; the
-  certificate's clause then says "in a test made with v1.4's recipe". A record that names
-  its own version there is refused.
+  certificate's clause then says "in a test made with v1.4's recipe". The version is
+  numbers and dots; a record that names its own version there is refused.
 - `release.json` has a record format: format 2 (`"record_format": 2`, from v1.5) binds
   `invariance.json` by the SHA-256 of its content beside the four records format 1 binds;
   a record without the field is format 1, so v1.4's loads unchanged. The model card names
-  the records its format binds. `RECORDED_FILES` is now `RECORDED_FILES_BY_FORMAT`.
+  the records its format binds. `RECORDED_FILES` is now `RECORDED_FILES_BY_FORMAT`. An
+  older aromir refuses a format-2 folder such as v1.5's: it does not know the field.
 - A band's own spread withholds more licences on v1.5 than on v1.4 for some molecules and
   fewer for others. Of the molecules `tests/test_own_spread.py` measures, diphenyl ether
   moves a band by up to 5.88 cm⁻¹ (v1.4: 1.40) and 4 of its 63 bands are not licensed
   (v1.4: none), benzonitrile by 4.51 (2.78) with 32 of 33 licensed (33), and
-  9-methylanthracene's methyl torsion by 1.20 (9.95); benzene and biphenyl move less.
+  9-methylanthracene no band by more than 1.20 (its methyl torsion by 9.95 on v1.4), 74 of
+  75 licensed on both; benzene and biphenyl move less.
   The tests' pins of these spreads stay on v1.4, which they were measured with.
 - v1.5 ships its own `invariance.json` (`scripts/measure_invariance.py`, the same molecules
   and trials): with / without a nitrile or an alkyne, 7.39 / 0.00 cm⁻¹ under a rotation

@@ -81,10 +81,11 @@ refuses it beside other weights, or its absence where the folder's model card na
 
 v1.4's `release.json` predates the invariance record: it has no `record_format`, which
 means format 1, and names exactly four records. From v1.5 `release.json` says
-`"record_format": 2` and binds `invariance.json` by content as well. Measure
-`invariance.json` on the release folder outside `src/` (the measuring script refuses an
-untracked file there) before writing the hashes into `release.json`, so that the hash it
-binds is of the record that ships.
+`"record_format": 2` and binds `invariance.json` by content as well. Build the folder
+outside `src/` (the measuring script refuses an untracked file there) under the name the
+package will give it (`v1.5`: the record's source names the folder), bind its four records
+in format 1 so that the folder loads, measure `invariance.json` on it, then bind all five in
+format 2, so that the hash `release.json` holds is of the record that ships.
 
 ## Commits
 

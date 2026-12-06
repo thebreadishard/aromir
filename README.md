@@ -187,8 +187,9 @@ further, and one with a linear group can move less. On v1.5 diphenyl ether, whic
 linear group, moves a band by 5.88 cm⁻¹, more than the record's 2.61, and 4 of its 63
 bands are not licensed; benzonitrile, which has one, moves by 4.51 at most, and 32 of its
 33 bands are licensed. On v1.4 the two moved by 1.40 and 2.78 with every band licensed,
-and 9-methylanthracene's methyl torsion by 9.95 under a swap of its equivalent atoms
-(1.20 on v1.5).
+and 9-methylanthracene's methyl torsion by 9.95 under a swap of its equivalent atoms; on
+v1.5 no band of 9-methylanthracene moves by more than 1.20, and 74 of its 75 bands are
+licensed, as on v1.4.
 
 `aromir card` writes the release's model card the same way: what
 the network is, what it was trained on, its measured error per family, and where it

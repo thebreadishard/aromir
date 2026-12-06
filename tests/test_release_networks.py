@@ -318,6 +318,11 @@ def test_a_cation_test_made_with_another_versions_recipe_names_it() -> None:
     assert "in a test made with v0.9's recipe, training on benzene's cation" in said
 
 
+def test_a_cation_test_whose_recipe_version_is_not_a_version_is_refused() -> None:
+    with pytest.raises(ValueError, match="recipe_version"):
+        release.CationTest.model_validate(CATION_TEST | {"recipe_version": "v1.4"})
+
+
 def test_a_cation_test_that_names_its_own_version_as_another_is_refused() -> None:
     own = CATION_TEST | {"recipe_version": RELEASE_TRAINING["network_version"]}
     with pytest.raises(ValueError, match="names its own version"):
@@ -441,3 +446,23 @@ def _low(molecule: Geometry) -> lowlevel.LowLevel:
         sum_rule_violation=1e-7,
         seconds=1.0,
     )
+
+
+def test_a_format_1_release_json_that_binds_the_invariance_record_is_refused(
+    tmp_path: Path,
+) -> None:
+    folder = write_pair(tmp_path)
+    path = folder / release.RELEASE_FILE
+    record = json.loads(path.read_text(encoding="utf-8"))
+    record["record_sha256"][release.INVARIANCE_FILE] = "0" * 64
+    path.write_text(json.dumps(record), encoding="utf-8")
+    with pytest.raises(RefusedError, match=r"\['invariance\.json'\] unknown"):
+        release.load(folder)
+
+
+def test_a_format_2_release_json_that_leaves_the_invariance_record_out_is_refused(
+    tmp_path: Path,
+) -> None:
+    folder = write_pair(tmp_path, shipped={"record_format": 2})
+    with pytest.raises(RefusedError, match=r"\['invariance\.json'\] missing"):
+        release.load(folder)
