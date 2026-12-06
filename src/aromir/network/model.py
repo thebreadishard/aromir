@@ -222,6 +222,22 @@ class Encoder(nn.Module):
         return scalars, vectors
 
 
+def force_constant_inputs(inputs: NetworkInputs, *, parity_odd: bool) -> Tensor:
+    """Return the low-level force constants the head reads per pair, shape (P, 3).
+
+    (F_pq, F_pp, F_qq) in the order the pair is listed; with the parity-odd factor a mixed
+    pair's F_pq enters as |F_pq|, its sign carried back onto the output by the odd member's
+    sine (``DeltaHessianNetwork.delta_f``).
+    """
+    p, q = inputs.pairs[:, 0], inputs.pairs[:, 1]
+    force = inputs.force_constants
+    low = torch.stack([force[p, q], force[p, p], force[q, q]], -1)
+    if not parity_odd:
+        return low
+    mixed = inputs.odd[p] ^ inputs.odd[q]
+    return torch.cat([torch.where(mixed, low[:, 0].abs(), low[:, 0])[:, None], low[:, 1:]], -1)
+
+
 class DeltaHessianNetwork(nn.Module):
     """The encoder with the head that predicts ΔF on the pair pattern."""
 
@@ -269,13 +285,8 @@ class DeltaHessianNetwork(nn.Module):
         pooled_norms = inputs.pool @ vector_norms
         p, q = inputs.pairs[:, 0], inputs.pairs[:, 1]
         force = inputs.force_constants
-        low = torch.stack([force[p, q], force[p, p], force[q, q]], -1)
-        mixed = None
-        if self.architecture.parity_odd:
-            mixed = inputs.odd[p] ^ inputs.odd[q]
-            low = torch.cat(
-                [torch.where(mixed, low[:, 0].abs(), low[:, 0])[:, None], low[:, 1:]], -1
-            )
+        low = force_constant_inputs(inputs, parity_odd=self.architecture.parity_odd)
+        mixed = inputs.odd[p] ^ inputs.odd[q] if self.architecture.parity_odd else None
         parts = [
             pooled_scalars[p] + pooled_scalars[q],
             pooled_scalars[p] * pooled_scalars[q],
