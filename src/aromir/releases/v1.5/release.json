@@ -1,0 +1,34 @@
+{
+ "network_version": "1.5",
+ "n_entries": 1253,
+ "fitted_share": 0.85,
+ "checks": {
+  "same_recipe": true,
+  "pool_agreement": true,
+  "holdouts_learnt": true,
+  "early_stopping": true,
+  "benzene": true
+ },
+ "seed_sha256": {
+  "seed-0": "e3da50dfd7ad50e7ca3b9d9eac2a597018b769157321731d78f90ca62800bec3",
+  "seed-1": "c73e617373f675a469b7333d5452d296fa063f838eec268d8c471596c5742314",
+  "seed-2": "7ccf85b6177f5c3e96f45f683dd16109ab2eb3634d807628616988c1eaf9207c"
+ },
+ "record_sha256": {
+  "evaluation.json": "e3252293fd782a0fc046df863fe68bd4a535f9b75ca99ffa8ac267652779477b",
+  "training.json": "237935a3b4340d2087e6c9c7c7a17e20c0602ebb3fb7812a02ce9c250c1f5dbb",
+  "measurement.json": "4424355dc9e9ab650d72d7356e9d05a5adcaba738920da94add0c074e46ab6b0",
+  "measured.json": "8367cc8f06a9bc4e9ecf050c7123f15b932b51ade49fc59c07071f3804f5c6c3"
+ },
+ "release_checkpoints": {
+  "E7_rungC_v14s3win_c07_release_model_n1253_seed0.pt": "ba14794f2d2e1e66",
+  "E7_rungC_v14s3win_c07_release_model_n1253_seed1.pt": "d9f9e73c77fa1137",
+  "E7_rungC_v14s3win_c07_release_model_n1253_seed2.pt": "ce6424d4dc3ca2ec"
+ },
+ "measurement_checkpoints": {
+  "E7_rungC_v14s3win_c07_model_n1203_seed0.pt": "a8d74a1c1be36c3c",
+  "E7_rungC_v14s3win_c07_model_n1203_seed1.pt": "74a61242d24a5aca",
+  "E7_rungC_v14s3win_c07_model_n1203_seed2.pt": "da23f26bbf29a1a2"
+ },
+ "source": "modules/05_support_predictor/out/v14/E7_rungC_v14s3win_c07_release_release_checks.json of thebreadishard/udacity-capstone-plan (plan 05), 2026-12-06 10:14"
+}
