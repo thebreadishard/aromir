@@ -74,17 +74,17 @@ the same call.
 ## A new release
 
 A release folder's records are bound to its weights in two ways. `release.json` binds the
-records of `aromir.release.RECORDED_FILES` by the SHA-256 of their content, beside the
+records of `aromir.release.RECORDED_FILES_BY_FORMAT` by the SHA-256 of their content, beside the
 seeds' tensor hashes; `invariance.json` names the tensor hashes of the seeds it was
 measured on (`tensor_sha256`, written by `scripts/measure_invariance.py`), and the loader
 refuses it beside other weights, or its absence where the folder's model card names it.
 
-v1.4's `release.json` predates the invariance record and names exactly four records, so
-`invariance.json` is not among them. The builder of the next release adds
-`invariance.json` to the records its `release.json` binds by content: `RECORDED_FILES`
-then depends on the release (a format number in `release.json`, say), because v1.4's
-record, which names four, must still load unchanged. Measure `invariance.json` before
-writing `release.json`, so that the hash it binds is of the record that ships.
+v1.4's `release.json` predates the invariance record: it has no `record_format`, which
+means format 1, and names exactly four records. From v1.5 `release.json` says
+`"record_format": 2` and binds `invariance.json` by content as well. Measure
+`invariance.json` on the release folder outside `src/` (the measuring script refuses an
+untracked file there) before writing the hashes into `release.json`, so that the hash it
+binds is of the record that ships.
 
 ## Commits
 

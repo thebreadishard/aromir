@@ -71,7 +71,9 @@ def write_pair(
     record = RELEASE_TRAINING if training is None else training
     (folder / release.TRAINING_FILE).write_text(json.dumps(record), encoding="utf-8")
     hashes = {path.stem: weights.recorded_sha256(path) for path in folder.glob("seed-*.json")}
-    bound = {name: release.record_sha256(folder / name) for name in release.RECORDED_FILES}
+    bound = {
+        name: release.record_sha256(folder / name) for name in release.RECORDED_FILES_BY_FORMAT[1]
+    }
     written = {"seed_sha256": hashes, "record_sha256": bound} | SHIPPED | (shipped or {})
     (folder / release.RELEASE_FILE).write_text(json.dumps(written))
     return folder
@@ -241,7 +243,7 @@ def test_measurement_networks_without_cations_beside_release_networks_with_them_
     assert pair.training.cation_test is not None
 
 
-@pytest.mark.parametrize("name", list(release.RECORDED_FILES))
+@pytest.mark.parametrize("name", list(release.RECORDED_FILES_BY_FORMAT[1]))
 def test_a_record_changed_after_the_release_was_written_is_refused(
     tmp_path: Path, name: str
 ) -> None:
@@ -306,6 +308,20 @@ def test_a_cation_test_on_several_networks_says_how_many() -> None:
     record = release.Training.model_validate(RELEASE_TRAINING | {"cation_test": test.model_dump()})
     said = certificate.acquaintance("c1ccncc1", record, release.Training.model_validate(TRAINING))
     assert "from 1.5 to 5.4 cm⁻¹ for 3 networks," in said
+    assert "in a test, training on" in said
+
+
+def test_a_cation_test_made_with_another_versions_recipe_names_it() -> None:
+    test = CATION_TEST | {"recipe_version": "0.9"}
+    record = release.Training.model_validate(RELEASE_TRAINING | {"cation_test": test})
+    said = certificate.acquaintance("c1ccncc1", record, release.Training.model_validate(TRAINING))
+    assert "in a test made with v0.9's recipe, training on benzene's cation" in said
+
+
+def test_a_cation_test_that_names_its_own_version_as_another_is_refused() -> None:
+    own = CATION_TEST | {"recipe_version": RELEASE_TRAINING["network_version"]}
+    with pytest.raises(ValueError, match="names its own version"):
+        release.Training.model_validate(RELEASE_TRAINING | {"cation_test": own})
 
 
 @pytest.mark.parametrize(

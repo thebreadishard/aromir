@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import shutil
 from pathlib import Path
 
 import numpy as np
@@ -11,6 +12,7 @@ import pytest
 from rdkit import Chem
 
 from aromir import admission, card, certificate, cli, geometry, lowlevel, release, response
+from aromir.errors import RefusedError
 from aromir.molecule import Geometry
 
 from support import random_hessian
@@ -118,6 +120,30 @@ def test_the_bundled_release_ships_release_networks_and_names_both_kinds() -> No
     held_out = {s for smiles in loaded.measurement.held_out_smiles.values() for s in smiles}
     assert held_out <= set(loaded.training.trained_smiles)
     assert set(loaded.measurement.trained_smiles) <= set(loaded.training.trained_smiles)
+
+
+def test_v15_binds_its_invariance_record_by_content_and_v14_does_not() -> None:
+    v15 = release.load(release.bundled().parent / "v1.5").shipped
+    v14 = release.load(release.bundled().parent / "v1.4").shipped
+    assert v15 is not None
+    assert v14 is not None
+    assert (v15.record_format, v14.record_format) == (2, 1)
+    assert release.INVARIANCE_FILE in v15.record_sha256
+    assert release.INVARIANCE_FILE not in v14.record_sha256
+
+
+def test_an_invariance_record_changed_after_v15_was_written_is_refused(tmp_path: Path) -> None:
+    folder = tmp_path / "v1.5"
+    shutil.copytree(release.bundled().parent / "v1.5", folder)
+    path = folder / release.INVARIANCE_FILE
+    record = json.loads(path.read_text(encoding="utf-8"))
+    record["source"] += " (edited)"
+    path.write_text(json.dumps(record, indent=1), encoding="utf-8")
+    with pytest.raises(RefusedError, match=r"invariance\.json is not the record release\.json"):
+        release.load(folder)
+    path.unlink()
+    with pytest.raises(RefusedError, match=r"invariance\.json, which release\.json binds by hash"):
+        release.load(folder)
 
 
 def test_the_bundled_release_networks_have_no_error_of_their_own(

@@ -69,12 +69,16 @@ MEASURED_FILE: Final = "measured.json"
 error tables, shipped beside it where a release has it."""
 RELEASE_FILE: Final = "release.json"
 MEASUREMENT_FILE: Final = "measurement.json"
-RECORDED_FILES: Final = (EVALUATION_FILE, TRAINING_FILE, MEASUREMENT_FILE, MEASURED_FILE)
-"""The records ``release.json`` binds by the hash of their content, beside the seeds' tensors.
+RECORDED_FILES_BY_FORMAT: Final[dict[int, tuple[str, ...]]] = {
+    1: (EVALUATION_FILE, TRAINING_FILE, MEASUREMENT_FILE, MEASURED_FILE),
+    2: (EVALUATION_FILE, TRAINING_FILE, MEASUREMENT_FILE, MEASURED_FILE, INVARIANCE_FILE),
+}
+"""The records ``release.json`` binds by the hash of their content, beside the seeds' tensors,
+by its ``record_format``.
 
-``INVARIANCE_FILE`` is not among them for v1.4, whose ``release.json`` names these four;
-the invariance record binds itself to the seeds by their tensor hashes instead
-(``Invariance.tensor_sha256``). CONTRIBUTING says what the next release's builder does."""
+Format 1 (v1.4's ``release.json``, which has no ``record_format``) predates the invariance
+record, which binds itself to the seeds by their tensor hashes alone
+(``Invariance.tensor_sha256``); format 2 (from v1.5) binds its content as well."""
 CARD_FILE: Final = "MODEL_CARD.md"
 """The model card ``aromir card`` writes, shipped in a release folder."""
 RELEASE_CHECKS: Final = (
@@ -372,6 +376,9 @@ class CationTest(BaseModel):
         with_cm: The same for networks trained with them.
         n_networks: The networks the test was made with.
         source: The record the numbers were read from.
+        recipe_version: The network version whose recipe those networks were trained
+            with, when it is not the version of the record that carries the test (a
+            test not repeated for a new version); absent, the test is that version's.
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -381,6 +388,7 @@ class CationTest(BaseModel):
     with_cm: float = Field(ge=0, allow_inf_nan=False)
     n_networks: int = Field(ge=1)
     source: str = Field(min_length=1)
+    recipe_version: str | None = Field(default=None, min_length=1)
 
 
 def _standardised(smiles: list[str]) -> list[str]:
@@ -493,6 +501,12 @@ class Training(BaseModel):
                 "of what they do to their neutral parents, and only such a record does"
             )
             raise ValueError(msg)
+        if self.cation_test is not None and self.cation_test.recipe_version == self.network_version:
+            msg = (
+                f"the cation test names its own version {self.network_version} as another "
+                "version's recipe: a version's own test leaves recipe_version out"
+            )
+            raise ValueError(msg)
         return self
 
     def n_held_out(self, holdout: str) -> int:
@@ -515,7 +529,9 @@ class ReleaseNetworks(BaseModel):
             exactly those of ``RELEASE_CHECKS``.
         seed_sha256: The SHA-256 of each shipped seed's tensor file, by seed name
             (``seed-0``): what binds this record to the weights beside it.
-        record_sha256: The SHA-256 of each record of ``RECORDED_FILES``, of its content
+        record_format: Which records ``record_sha256`` binds: the key of
+            ``RECORDED_FILES_BY_FORMAT``; 1 where the record does not say (v1.4).
+        record_sha256: The SHA-256 of each record of the format, of its content
             (``record_sha256``): what binds the records to this one.
         release_checkpoints: The training checkpoints of the shipped seeds, by file name,
             with the first 16 hex digits of their SHA-256.
@@ -531,6 +547,7 @@ class ReleaseNetworks(BaseModel):
     fitted_share: float = Field(gt=0, lt=1)
     checks: dict[str, bool] = Field(min_length=1)
     seed_sha256: dict[str, Hex64] = Field(min_length=1)
+    record_format: Literal[1, 2] = 1
     record_sha256: dict[str, Hex64]
     release_checkpoints: dict[str, Hex16] = Field(min_length=1)
     measurement_checkpoints: dict[str, Hex16] = Field(min_length=1)
@@ -540,7 +557,7 @@ class ReleaseNetworks(BaseModel):
     def _named_as_expected(self) -> Self:
         for what, named, expected in (
             ("release check(s)", self.checks, RELEASE_CHECKS),
-            ("record(s) by hash", self.record_sha256, RECORDED_FILES),
+            ("record(s) by hash", self.record_sha256, self.recorded_files),
         ):
             missing, unknown = set(expected) - set(named), set(named) - set(expected)
             if missing or unknown:
@@ -550,6 +567,11 @@ class ReleaseNetworks(BaseModel):
                 )
                 raise ValueError(msg)
         return self
+
+    @property
+    def recorded_files(self) -> tuple[str, ...]:
+        """Return the records this release.json binds by the hash of their content."""
+        return RECORDED_FILES_BY_FORMAT[self.record_format]
 
     @model_validator(mode="after")
     def _every_check_passed(self) -> Self:
@@ -957,7 +979,7 @@ def record_sha256(path: Path) -> str:
 def _record_hash_reasons(folder: Path, shipped: ReleaseNetworks) -> list[str]:
     """Name a record that is not the one ``release.json`` was written with."""
     reasons = []
-    for name in RECORDED_FILES:
+    for name in shipped.recorded_files:
         try:
             digest = record_sha256(folder / name)
         except (OSError, UnicodeDecodeError, ValueError) as error:

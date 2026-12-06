@@ -345,8 +345,9 @@ def _met(smiles: str, training: Training) -> str:
 
 def _cation_clause(test: CationTest) -> str:
     networks = "one network" if test.n_networks == 1 else f"{test.n_networks} networks"
+    made = "" if test.recipe_version is None else f" made with v{test.recipe_version}'s recipe"
     return (
-        "its radical cation is in the networks' training data; in a test, training on "
+        f"its radical cation is in the networks' training data; in a test{made}, training on "
         f"{test.molecule}'s cation raised neutral {test.molecule}'s error from "
         f"{test.without_cm:.1f} to {test.with_cm:.1f} cm⁻¹ for {networks}, so this "
         "molecule's error may be larger than the measured one"
