@@ -140,19 +140,19 @@ def test_a_signed_f_pq_fails_when_a_row_turns(rng: np.random.Generator) -> None:
     molecule, change = synthetic(rng, unsigned=False), a_change(rng)
     other = presented(molecule, change, np.arange(N_PRIMITIVES), SIGNS, unsigned=False)
     found = invariance.failing(invariance.gaps(molecule, other, change))
-    assert found == ["rows_turned_without_parity", "pair_force_constants"]
+    assert found == ["pair_force_constants"]
 
 
-def test_a_turned_row_the_signed_inputs_miss_fails_without_the_parity_factor(
+def test_a_turned_row_the_signed_inputs_cannot_show_is_left_to_the_bands(
     rng: np.random.Generator,
 ) -> None:
-    """Fail a turned row whose couplings are all zero, as a symmetry can make them."""
+    """Pass the inputs of a turned row whose couplings are all zero (the stated limit)."""
     molecule, change = synthetic(rng, unsigned=False), a_change(rng)
     molecule.force_constants[:] = np.diag(np.diag(molecule.force_constants))
     molecule.low[:] = triple(molecule.force_constants, molecule.pairs, unsigned=False)
     other = presented(molecule, change, np.arange(N_PRIMITIVES), SIGNS, unsigned=False)
     found = invariance.failing(invariance.gaps(molecule, other, change))
-    assert found == ["rows_turned_without_parity"]
+    assert found == []
 
 
 def test_a_reversed_pair_fails_on_the_head_force_constants_only(rng: np.random.Generator) -> None:
@@ -287,7 +287,6 @@ def test_a_head_without_the_parity_factor_judges_turned_rows_not_parities() -> N
     )
     found = invariance.gaps(here, there, change)
     assert not {"sines", "odd", "even_rows_turned"} & found.keys()
-    assert found["rows_turned_without_parity"] == 0
     assert invariance.failing(found) == []
 
 

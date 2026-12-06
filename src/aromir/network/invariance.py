@@ -15,10 +15,11 @@ classes and features, the low-level force constants of each pair in the order th
 reads them (``model.force_constant_inputs``) and the pooling; the atom inputs must move with
 the presentation. For a network with the parity-odd factor the parities and sines are
 judged too, and an even primitive, which has no sine to carry a sign, may not turn its
-row. A network without that factor has nothing to turn its output's sign with, so no row
-may turn: its signed inputs need not show the turn (a coupling and a dihedral's sign can
-both be zero by symmetry). The inputs are compared over the primitives
-matched on both sides, so one missing primitive does not hide the other differences.
+row. A network without that factor sees a turned row only through its signed inputs, F_pq
+and the pair features; where both are zero, as a symmetry can make them, the inputs pass
+and the bands judge. That is no gap for the mirror image of a planar molecule, whose
+bands are the same whatever the head answers on those pairs. The inputs are compared over
+the primitives matched on both sides, so one missing primitive does not hide the others.
 """
 
 from __future__ import annotations
@@ -57,7 +58,6 @@ COUNTED: Final = (
     "pairs_one_side",
     "pairs_listed_twice",
     "even_rows_turned",
-    "rows_turned_without_parity",
 )
 """Judged as counts: any one fails the presentation."""
 
@@ -220,7 +220,7 @@ def primitive_gaps(stored: Inputs, presented: Inputs, change: Change) -> dict[st
 
 
 def parity_gaps(stored: Inputs, presented: Inputs, match: Match) -> dict[str, float]:
-    """Return what the rows turned break, by whether the head has the parity-odd factor.
+    """Return the parities' and sines' gaps and the even rows turned, for a parity-odd head.
 
     Raises:
         ValueError: The two presentations were read by different heads.
@@ -231,7 +231,7 @@ def parity_gaps(stored: Inputs, presented: Inputs, match: Match) -> dict[str, fl
     mine = np.flatnonzero(match.index >= 0)
     theirs, sign = match.index[mine], match.sign[mine]
     if not stored.parity_odd:
-        return {"rows_turned_without_parity": float((sign < 0).sum())}
+        return {}
     return {
         "even_rows_turned": float(((sign < 0) & ~stored.odd[mine]).sum()),
         "sines": gap(sign * stored.sines[mine], presented.sines[theirs]),

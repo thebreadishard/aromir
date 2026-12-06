@@ -35,10 +35,14 @@ def gate_script() -> Iterator[ModuleType]:
         raise ImportError(msg)
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
-    spec.loader.exec_module(module)
-    yield module
-    del sys.modules[spec.name]
-    sys.path.remove(str(SCRIPT.parent))  # the script puts its folder first
+    try:
+        spec.loader.exec_module(module)
+        yield module
+    finally:
+        for name in (spec.name, "measure_invariance"):
+            sys.modules.pop(name, None)
+        if str(SCRIPT.parent) in sys.path:
+            sys.path.remove(str(SCRIPT.parent))  # the script puts its folder first
 
 
 def water(gate_script: ModuleType) -> object:
@@ -74,6 +78,23 @@ class Answering:
         return []
 
 
+class NanMean(Answering):
+    """A gate whose seeds' mean band is not a number, after a seed band that did not move."""
+
+    def bands(self, *_: object) -> list[np.ndarray]:
+        """Return a seed band and a NaN mean."""
+        return [np.array([0.0]), np.array([np.nan])]
+
+
+class BrokenUndo(Answering):
+    """A gate whose mapping back is faulty."""
+
+    def bands(self, *_: object) -> list[np.ndarray]:
+        """Fail as a fault in ``change.undo`` would."""
+        msg = "undo broke"
+        raise RuntimeError(msg)
+
+
 IDENTITY = Change("identity", "rotation", np.eye(3), (0, 1, 2))
 
 
@@ -100,6 +121,22 @@ def test_a_fault_in_the_gauge_code_raises(
     monkeypatch.setattr(gate_script.invariance, "gaps", broken)
     with pytest.raises(ValueError, match="broadcast"):
         gate_script.presentation_row(Answering(), water(gate_script), IDENTITY, {"inputs": None})
+
+
+def test_a_nan_band_fails(gate_script: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(gate_script.invariance, "gaps", lambda *_: {})
+    reference = {"inputs": None, "bands": [np.array([0.0]), np.array([0.0])]}
+    row = gate_script.presentation_row(NanMean(), water(gate_script), IDENTITY, reference)
+    assert row["passed"] is False
+
+
+def test_a_fault_in_mapping_back_raises(
+    gate_script: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(gate_script.invariance, "gaps", lambda *_: {})
+    reference: dict[str, object] = {"inputs": None, "bands": []}
+    with pytest.raises(RuntimeError, match="undo"):
+        gate_script.presentation_row(BrokenUndo(), water(gate_script), IDENTITY, reference)
 
 
 def test_a_molecule_without_presentations_is_refused(
