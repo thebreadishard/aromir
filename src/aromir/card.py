@@ -279,6 +279,11 @@ def _order_statement(release: Release) -> str:
     return f"{design} {_measured_spread(release)}"
 
 
+def _linear_reference_text(choice: str) -> str:
+    """Return the recipe line's words for a linear reference; the lab's needs none."""
+    return "" if choice == "lab" else f", linear reference {choice}"
+
+
 def _sameness(release: Release) -> list[str]:
     """Return what the answer depends on that the molecule does not, as measured."""
     invariance = release.invariance
@@ -310,7 +315,7 @@ def _sameness(release: Release) -> list[str]:
         )
     if settings.dihedral_encoding == "raw":
         causes.append("a dihedral enters with its sign")
-    reason = "; ".join(causes) or "the inputs carry signs a mirror image turns"
+    reason = ", and ".join(causes) or "the inputs carry signs a mirror image turns"
     reason = reason[0].upper() + reason[1:]
     return [
         *lines,
@@ -423,8 +428,8 @@ def _architecture(release: Release) -> list[str]:
         f"- Head: hidden width {architecture.hidden}, with {', '.join(extras) or 'no extras'}.",
         (
             f"- Pair pattern {inputs.pattern}; primitives by the {inputs.primitives.angle_choice} "
-            f"angle choice, dihedrals {inputs.primitives.dihedral_encoding}, linear reference "
-            f"{inputs.primitives.linear_reference}."
+            f"angle choice, dihedrals {inputs.primitives.dihedral_encoding}"
+            f"{_linear_reference_text(inputs.primitives.linear_reference)}."
         ),
         f"- {n_parameters:,} parameters per seed.",
     ]
