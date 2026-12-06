@@ -31,10 +31,9 @@ import torch
 from aromir import admission, records, release, vibrations
 from aromir import geometry as geo
 from aromir.constants import ANGSTROM_PER_BOHR
-from aromir.errors import AromirError
 from aromir.network import inputs, invariance
+from aromir.own_spread import UNBUILT, graph_of, reordered, skeleton_symmetries
 from aromir.own_spread import changes as presentations
-from aromir.own_spread import graph_of, reordered, skeleton_symmetries
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from measure_invariance import HESSIAN_FILE, _git, stored_molecule
@@ -124,11 +123,11 @@ class Gate:
             msg = "the release's seeds build or read their inputs in more than one way"
             raise SystemExit(msg)
         self.loaded = loaded
-        self.settings = settings.pop().model_copy(update={"parity": True})
+        self.settings = settings.pop()
         self.parity_odd = flags.pop()
 
     def inputs(self, geometry: Geometry, hessian: FloatArray) -> invariance.Inputs:
-        """Return the inputs, built with the parities the gauge needs."""
+        """Return the inputs, built as the release's networks read them."""
         built = inputs.build(geometry, hessian, self.settings)
         return invariance.as_arrays(built, parity_odd=self.parity_odd)
 
@@ -152,15 +151,14 @@ def presentation_row(
 ) -> dict[str, Any]:
     """Return one presentation's input gaps, band changes and verdict."""
     row: dict[str, Any] = change.record()
+    # Only building and correcting may refuse, as in the own-spread check; a fault in the
+    # gauge code must raise, not pass for a molecule the networks declined.
     try:
-        found = invariance.gaps(
-            reference["inputs"],
-            gate.inputs(*change.apply(molecule.geometry, molecule.hessian)),
-            change,
-        )
+        built = gate.inputs(*change.apply(molecule.geometry, molecule.hessian))
         bands = gate.bands(molecule, change)
-    except (AromirError, ValueError) as error:
+    except UNBUILT as error:
         return row | {"refused": f"{type(error).__name__}: {error}", "passed": False}
+    found = invariance.gaps(reference["inputs"], built, change)
     moved = [
         float(np.abs(here - there).max())
         for here, there in zip(bands, reference["bands"], strict=True)
@@ -186,6 +184,9 @@ def check_molecule(gate: Gate, molecule: Molecule) -> dict[str, Any]:
         presentation_row(gate, molecule, change, reference)
         for change in presentations(graph, skeleton_symmetries(graph))
     ]
+    if not rows:
+        msg = f"{molecule.corpus_id} ({molecule.name}) has no presentation to judge"
+        raise SystemExit(msg)
     return {
         "id": molecule.corpus_id,
         "name": molecule.name,
@@ -228,6 +229,19 @@ def commit() -> str:
     return _git("rev-parse", "HEAD").strip() + (" with changes" if changed else "")
 
 
+def record_of(gate: Gate, found: list[dict[str, Any]]) -> dict[str, Any]:
+    """Return the record: the verdict, what was judged, and every molecule's rows."""
+    return {
+        "passed": all(molecule["passed"] for molecule in found),
+        "network_version": gate.loaded.network_version,
+        "tensor_sha256": dict(gate.loaded.seed_sha256),
+        "input_tolerance": invariance.INPUT_TOLERANCE,
+        "band_tolerance_cm": BAND_TOLERANCE_CM,
+        "commit": commit(),
+        "molecules": found,
+    }
+
+
 def main() -> None:
     """Judge every registered molecule and write the record."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -252,15 +266,7 @@ def main() -> None:
             found.append(check_molecule(gate, molecule))
             verdict = "PASS" if found[-1]["passed"] else "FAIL"
             print(f"{molecule.corpus_id} {molecule.name}: {verdict}", flush=True)
-    record = {
-        "passed": all(molecule["passed"] for molecule in found),
-        "network_version": gate.loaded.network_version,
-        "tensor_sha256": list(gate.loaded.seed_sha256),
-        "input_tolerance": invariance.INPUT_TOLERANCE,
-        "band_tolerance_cm": BAND_TOLERANCE_CM,
-        "commit": commit(),
-        "molecules": found,
-    }
+    record = record_of(gate, found)
     records.write_json(arguments.out, record)
     text = table(found)
     if arguments.table is not None:

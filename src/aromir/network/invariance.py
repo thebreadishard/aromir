@@ -12,10 +12,12 @@ to s_p B_p, F_pq to s_p s_q F_pq, a sine to s_p times it): they carry the projec
 the sine puts the convention's sign back on an odd pair's output. Every other number the
 network reads must be equal once atoms and primitives are matched: the pair list, its
 classes and features, the low-level force constants of each pair in the order the head
-reads them (``model.force_constant_inputs``), the parities and the pooling; the atom inputs
-must move with the presentation. An even primitive has no sine to carry a sign, so its row
-may not turn. The inputs are compared over the primitives matched on both sides, so one
-missing primitive does not hide the other differences.
+reads them (``model.force_constant_inputs``) and the pooling; the atom inputs must move with
+the presentation. The parities and sines are judged when they are built, which is for a
+network with the parity-odd factor: there an even primitive has no sine to carry a sign,
+so its row may not turn. A network without that factor reads F_pq and the pair features
+signed, so a turned row shows in those. The inputs are compared over the primitives
+matched on both sides, so one missing primitive does not hide the other differences.
 """
 
 from __future__ import annotations
@@ -52,6 +54,7 @@ COUNTED: Final = (
     "primitives_unmatched",
     "primitives_ambiguous",
     "pairs_one_side",
+    "pairs_listed_twice",
     "even_rows_turned",
 )
 """Judged as counts: any one fails the presentation."""
@@ -82,14 +85,7 @@ class Inputs:
 
 
 def as_arrays(built: NetworkInputs, *, parity_odd: bool) -> Inputs:
-    """Return a molecule's inputs as arrays.
-
-    Raises:
-        ValueError: The inputs were built without the parities, which the gauge needs.
-    """
-    if built.odd.numel() != built.wilson_b.shape[0]:
-        msg = "the inputs hold no parities: build them with InputSettings(parity=True)"
-        raise ValueError(msg)
+    """Return a molecule's inputs as arrays."""
 
     def floats(tensor: object) -> FloatArray:
         return np.asarray(tensor, dtype=float)
@@ -188,28 +184,47 @@ def primitive_gaps(stored: Inputs, presented: Inputs, change: Change) -> dict[st
     mine = np.flatnonzero(match.index >= 0)
     theirs, sign = match.index[mine], match.sign[mine]
     pair_of, pair_here = np.ix_(mine, mine), np.ix_(theirs, theirs)
+    return (
+        {
+            "primitives": float(len(rows)),
+            "primitives_changed": float(len(presented.wilson_b) - len(rows)),
+            "primitives_unmatched": float((match.index < 0).sum() - match.shared),
+            "primitives_ambiguous": float(match.shared),
+            "rows_turned": float((sign < 0).sum()),
+            "wilson_b": gap(sign[:, None] * rows[mine], presented.wilson_b[theirs]),
+            "force_constants": gap(
+                np.outer(sign, sign) * stored.force_constants[pair_of],
+                presented.force_constants[pair_here],
+            ),
+            "force_constants_raw": gap(
+                stored.force_constants[pair_of], presented.force_constants[pair_here]
+            ),
+            "pool": gap(stored.pool[mine][:, list(change.order)], presented.pool[theirs]),
+        }
+        | parity_gaps(stored, presented, match)
+        | pair_gaps(stored, presented, match)
+    )
+
+
+def parity_gaps(stored: Inputs, presented: Inputs, match: Match) -> dict[str, float]:
+    """Return the parities' and sines' gaps and the even rows turned; none when not built."""
+    if stored.odd.size == 0 and presented.odd.size == 0:
+        return {}
+    mine = np.flatnonzero(match.index >= 0)
+    theirs, sign = match.index[mine], match.sign[mine]
     return {
-        "primitives": float(len(rows)),
-        "primitives_changed": float(len(presented.wilson_b) - len(rows)),
-        "primitives_unmatched": float((match.index < 0).sum() - match.shared),
-        "primitives_ambiguous": float(match.shared),
-        "rows_turned": float((sign < 0).sum()),
         "even_rows_turned": float(((sign < 0) & ~stored.odd[mine]).sum()),
-        "wilson_b": gap(sign[:, None] * rows[mine], presented.wilson_b[theirs]),
-        "force_constants": gap(
-            np.outer(sign, sign) * stored.force_constants[pair_of],
-            presented.force_constants[pair_here],
-        ),
-        "force_constants_raw": gap(
-            stored.force_constants[pair_of], presented.force_constants[pair_here]
-        ),
         "sines": gap(sign * stored.sines[mine], presented.sines[theirs]),
         "odd": gap(stored.odd[mine].astype(float), presented.odd[theirs].astype(float)),
-        "pool": gap(stored.pool[mine][:, list(change.order)], presented.pool[theirs]),
-    } | pair_gaps(stored, presented, match)
+    }
 
 
 PairRow = tuple[float, "FloatArray", "FloatArray", bool]
+
+
+def listed_twice(built: Inputs) -> int:
+    """Return how many pairs are listed more than once, in either orientation."""
+    return len(built.pairs) - len({(min(p, q), max(p, q)) for p, q in built.pairs.tolist()})
 
 
 def pair_rows(built: Inputs, renamed: NDArray[np.int64] | None) -> dict[tuple[int, int], PairRow]:
@@ -253,6 +268,7 @@ def pair_gaps(stored: Inputs, presented: Inputs, match: Match) -> dict[str, floa
     common = sorted(here.keys() & there.keys())
     found = {
         "pairs_one_side": float(len(here.keys() ^ there.keys())),
+        "pairs_listed_twice": float(listed_twice(stored) + listed_twice(presented)),
         "pairs_reversed": float(sum(there[key][3] for key in common)),
     }
     for column, name in enumerate(("pair_classes", "pair_features", "pair_force_constants")):
@@ -278,7 +294,8 @@ def failing(found: dict[str, float]) -> list[str]:
     judged = [
         name
         for name, value in found.items()
-        if name not in REPORTED and name not in COUNTED and value > INPUT_TOLERANCE
+        # Written as "not ≤" so that a NaN, which compares false either way, fails.
+        if name not in REPORTED and name not in COUNTED and not value <= INPUT_TOLERANCE
     ]
     changed = ["primitive_count"] if found.get("primitives_changed", 0.0) else []
     return counted + changed + judged

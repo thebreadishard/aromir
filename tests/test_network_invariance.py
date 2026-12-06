@@ -211,6 +211,30 @@ def test_a_pair_on_one_side_fails(rng: np.random.Generator) -> None:
     assert "pairs_one_side" in invariance.failing(found)
 
 
+def test_a_pair_listed_twice_fails(rng: np.random.Generator) -> None:
+    molecule, change = synthetic(rng, unsigned=True), a_change(rng)
+    other = presented(molecule, change, np.arange(N_PRIMITIVES), SIGNS, unsigned=True)
+    columns = ("pairs", "pair_classes", "pair_features", "low")
+    twice = invariance.Inputs(
+        **(
+            vars(other)
+            | {k: np.concatenate([getattr(other, k)[:1] + 1, getattr(other, k)]) for k in columns}
+        )
+    )
+    twice.pairs[0] = other.pairs[0]
+    found = invariance.gaps(molecule, twice, change)
+    assert found["pairs_listed_twice"] == 1
+    assert "pairs_listed_twice" in invariance.failing(found)
+
+
+@pytest.mark.parametrize("name", ["force_constants", "pair_features", "sines", "pool", "hessian"])
+def test_a_nan_input_fails(rng: np.random.Generator, name: str) -> None:
+    molecule, change = synthetic(rng, unsigned=True), a_change(rng)
+    other = presented(molecule, change, np.arange(N_PRIMITIVES), SIGNS, unsigned=True)
+    getattr(other, name).flat[0] = np.nan
+    assert name in invariance.failing(invariance.gaps(molecule, other, change))
+
+
 def test_an_atom_input_left_in_the_old_listing_fails(rng: np.random.Generator) -> None:
     molecule, change = synthetic(rng, unsigned=True), a_change(rng)
     other = presented(molecule, change, np.arange(N_PRIMITIVES), SIGNS, unsigned=True)
@@ -233,10 +257,16 @@ def test_force_constant_inputs_unsign_only_mixed_pairs() -> None:
     np.testing.assert_array_equal(unsigned, [2.0, 3.0, -5.0])  # (1, 2) is even-even
 
 
-def test_inputs_without_parities_are_refused() -> None:
-    built = inputs.build(WATER, random_hessian(3, seed=1), inputs.InputSettings())
-    with pytest.raises(ValueError, match="parity=True"):
-        invariance.as_arrays(built, parity_odd=False)
+def test_parities_are_judged_only_when_built() -> None:
+    hessian, change = random_hessian(3, seed=1), Change("mirror", "mirror image", MIRROR, (0, 1, 2))
+    settings = inputs.InputSettings()
+    here = invariance.as_arrays(inputs.build(WATER, hessian, settings), parity_odd=False)
+    there = invariance.as_arrays(
+        inputs.build(*change.apply(WATER, hessian), settings), parity_odd=False
+    )
+    found = invariance.gaps(here, there, change)
+    assert not {"sines", "odd", "even_rows_turned"} & found.keys()
+    assert invariance.failing(found) == []
 
 
 def water_gaps(change: Change) -> dict[str, float]:
