@@ -56,15 +56,19 @@ OTHER: Final = 5
 
 _PARITY_TOLERANCE: Final = 1e-6
 
-_AXIS_GAP: Final = 1e-6
+_AXIS_GAP: Final = 1e-2
 """A linear reference's two perpendicular second moments must differ by more than this
-share of the larger: rounding turns the axis by about 1e-16 over their gap. Over the 315
-linear centres of the networks' training corpus the smallest gap is 0.43."""
+share of the larger. A distortion of the geometry turns the axis by about its own size over
+their gap, so a centre nearly symmetric about its axis (an allene's, 4e-4) would get an axis
+that jumps between near-identical geometries; it is refused instead. Over the 315 linear
+centres of the networks' training corpus the smallest gap is 0.43."""
 
 _SIGN_TIE: Final = 1e-9
 """A third moment within this share of its scale is a symmetry's zero, and the listing sets
 the sign. A rotation changes it by rounding, 1e-15; over the corpus the smallest is 9e-7,
-phenylacetylene's and its kin's near-symmetry."""
+phenylacetylene's and its kin's near-symmetry, which is optimiser noise: there the sign
+follows the noise, and a new optimisation can turn both bends' rows. That is a sign gauge
+the head must be covariant under (TASKS 349 step 2), not something a rule can fix."""
 
 _SMALLEST_REAL: Final = 1e-6
 """Singular value 3N − 6 of B, as a share of the largest, must lie above this. A real value
