@@ -302,12 +302,16 @@ def _sameness(release: Release) -> list[str]:
             f"- **{name[0].upper()}{name[1:]}** moved band positions by up to {seen} "
             f"({spread.n_trials} trial(s) per molecule). These are the largest seen, not bounds."
         )
-    reason = (
-        "A linear angle (in a nitrile, an alkyne) is measured against a fixed axis in "
-        "space, and a dihedral enters with its sign"
-        if release.recipes[0].inputs.primitives.dihedral_encoding == "raw"
-        else "A linear angle (in a nitrile, an alkyne) is measured against a fixed axis in space"
-    )
+    settings = release.recipes[0].inputs.primitives
+    causes = []
+    if settings.linear_reference == "lab":
+        causes.append(
+            "a linear angle (in a nitrile, an alkyne) is measured against a fixed axis in space"
+        )
+    if settings.dihedral_encoding == "raw":
+        causes.append("a dihedral enters with its sign")
+    reason = "; ".join(causes) or "the inputs carry signs a mirror image turns"
+    reason = reason[0].upper() + reason[1:]
     return [
         *lines,
         f"  {reason}; the test sets' errors hold none of this. Source: {invariance.source}.",
@@ -419,7 +423,8 @@ def _architecture(release: Release) -> list[str]:
         f"- Head: hidden width {architecture.hidden}, with {', '.join(extras) or 'no extras'}.",
         (
             f"- Pair pattern {inputs.pattern}; primitives by the {inputs.primitives.angle_choice} "
-            f"angle choice, dihedrals {inputs.primitives.dihedral_encoding}."
+            f"angle choice, dihedrals {inputs.primitives.dihedral_encoding}, linear reference "
+            f"{inputs.primitives.linear_reference}."
         ),
         f"- {n_parameters:,} parameters per seed.",
     ]

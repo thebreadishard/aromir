@@ -113,6 +113,7 @@ def test_the_parities_are_classified_with_the_mirrored_reference() -> None:
     odd, sines = primitives.parities(molecule)
     lab_odd, lab_sines = primitives.parities(lab)
     linear = linear_rows(lab)
+    assert sorted(odd[linear].tolist()) == [False, True]  # one bend in the plane, one out
     np.testing.assert_array_equal(odd[~linear], lab_odd[~linear])
     np.testing.assert_array_equal(sines[~linear], lab_sines[~linear])
 
