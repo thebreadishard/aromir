@@ -175,9 +175,17 @@ def test_the_bundled_release_keeps_the_lab_reference() -> None:
             {"angle_choice": "canonical", "dihedral_encoding": "cos"},
             ORDER_FREE_MOLECULE.model_copy(update={"linear_reference": "lab"}),
         ),
+        (
+            {
+                "angle_choice": "canonical",
+                "dihedral_encoding": "cos",
+                "linear_reference": "molecule",
+            },
+            ORDER_FREE_MOLECULE,
+        ),
         (ORDER_FREE_MOLECULE.model_dump(), ORDER_FREE_MOLECULE),
     ],
-    ids=["carried", "before-the-reference", "repaired"],
+    ids=["carried", "before-the-reference", "before-sign-free", "repaired"],
 )
 def test_a_checkpoint_s_primitive_settings_are_read(
     keys: dict[str, str], expected: PrimitiveSettings

@@ -13,7 +13,15 @@ from typing import TYPE_CHECKING, Final, Literal
 import numpy as np
 
 from aromir.network import graph
-from aromir.network.primitives import BOND, DIHEDRAL, OUT_OF_PLANE, PRIMITIVE_KINDS, kind
+from aromir.network.primitives import (
+    BOND,
+    DIHEDRAL,
+    LINEAR_ANGLE,
+    OTHER,
+    OUT_OF_PLANE,
+    PRIMITIVE_KINDS,
+    kind,
+)
 
 if TYPE_CHECKING:
     from numpy.typing import NDArray
@@ -53,6 +61,8 @@ _ATOM_CLASS_SLOT: Final = _RING_FLAG_SLOT + 3
 _RING_COUNT_SLOT: Final = _ATOM_CLASS_SLOT + len(graph.ATOM_CLASSES)
 N_PRIMITIVE_FEATURES: Final = _RING_COUNT_SLOT + 1
 N_PAIR_EXTRAS: Final = 8
+# a value whose sign follows the atom order or the reference; a dihedral's is its encoding's
+_SIGNED_VALUE_KINDS: Final = frozenset({OUT_OF_PLANE, LINEAR_ANGLE, OTHER})
 
 
 def n_pair_features(settings: PrimitiveSettings) -> int:
@@ -122,8 +132,17 @@ def _in_ring(primitive: Primitive, primitive_kind: int, topology: _Topology) -> 
     return False
 
 
-def _value_slots(value: float, primitive_kind: int, encoding: str) -> tuple[float, float]:
-    """Return a primitive's value slot and sine slot; only a dihedral is encoded."""
+def _value_slots(
+    value: float, primitive_kind: int, settings: PrimitiveSettings
+) -> tuple[float, float]:
+    """Return a primitive's value slot and sine slot.
+
+    A dihedral is encoded; under ``sign_free`` any other value whose sign is a convention
+    enters as its magnitude.
+    """
+    encoding = settings.dihedral_encoding
+    if settings.sign_free and primitive_kind in _SIGNED_VALUE_KINDS:
+        return abs(value), 0.0
     if primitive_kind != DIHEDRAL or encoding == "raw":
         return value, 0.0
     if encoding == "cos":
@@ -132,7 +151,7 @@ def _value_slots(value: float, primitive_kind: int, encoding: str) -> tuple[floa
 
 
 def _primitive_features(
-    primitives: Primitives, topology: _Topology, diagonal: FloatArray, encoding: str
+    primitives: Primitives, topology: _Topology, diagonal: FloatArray, settings: PrimitiveSettings
 ) -> NDArray[np.float32]:
     """Return one feature vector per primitive.
 
@@ -140,12 +159,13 @@ def _primitive_features(
     constant, atom-class counts, the atoms' ring count and, under ``cossin``, sin φ.
     """
     symbols = primitives.built_on.symbols
+    encoding = settings.dihedral_encoding
     width = N_PRIMITIVE_FEATURES + (encoding == "cossin")
     features = np.zeros((len(primitives.internals), width), dtype=np.float32)
     for index, primitive in enumerate(primitives.internals):
         row = features[index]
         primitive_kind = kind(primitive)
-        value, sine = _value_slots(primitives.value(index), primitive_kind, encoding)
+        value, sine = _value_slots(primitives.value(index), primitive_kind, settings)
         row[primitive_kind] = 1.0
         for atom in primitives.atoms(index):
             row[_ELEMENT_SLOT + FEATURE_ELEMENTS.index(symbols[atom])] += 1.0
@@ -209,14 +229,17 @@ def _off_diagonal_pair(
     return _Pair(pair_class, shared, same_ring, ring_path or 0)
 
 
-def _extras(pair: _Pair, force_constants: FloatArray, i: int, j: int) -> list[float]:
+def _extras(
+    pair: _Pair, force_constants: FloatArray, i: int, j: int, *, sign_free: bool
+) -> list[float]:
+    coupling = force_constants[i, j]
     return [
         pair.shared_atoms,
         float(pair.same_ring),
         float(pair.ring_path == 1),
         float(pair.ring_path == 2),
         float(pair.ring_path >= 3),
-        force_constants[i, j],
+        abs(coupling) if sign_free and i != j else coupling,
         force_constants[i, i] * force_constants[j, j],
         float(i == j),
     ]
@@ -234,12 +257,10 @@ def build(
         primitives: The molecule's primitives.
         force_constants: The low level's internal force constants F (K, K).
         pattern: Which disjoint pairs are held, by ``REACH``.
-        settings: The dihedral encoding of the features.
+        settings: The dihedral encoding of the features, and whether they are sign-free.
     """
     topology = _topology(primitives)
-    single = _primitive_features(
-        primitives, topology, np.diag(force_constants), settings.dihedral_encoding
-    )
+    single = _primitive_features(primitives, topology, np.diag(force_constants), settings)
     kinds = [kind(primitive) for primitive in primitives.internals]
     atoms = [frozenset(primitives.atoms(k)) for k in range(len(kinds))]
     pairs, classes, features = [], [], []
@@ -254,7 +275,10 @@ def build(
                 )
             if held is None:
                 continue
-            extras = np.array(_extras(held, force_constants, i, j), dtype=np.float32)
+            extras = np.array(
+                _extras(held, force_constants, i, j, sign_free=settings.sign_free),
+                dtype=np.float32,
+            )
             pairs.append((i, j))
             classes.append(held.pair_class)
             features.append(

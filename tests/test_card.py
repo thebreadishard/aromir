@@ -206,3 +206,30 @@ def test_a_spread_must_be_a_measurement() -> None:
         release.AtomOrderSpread(max_cm=-1.0, n_molecules=3, n_orders=5, source="x.json")
     with pytest.raises(ValueError, match="greater than or equal to 1"):
         release.AtomOrderSpread(max_cm=1.0, n_molecules=0, n_orders=5, source="x.json")
+
+
+def test_a_sign_carrier_release_names_no_signed_input(loaded: release.Release) -> None:
+    measured = replace(loaded, invariance=release.load(release.bundled()).invariance)
+    assert "the inputs carry signs a mirror image turns" not in card.to_markdown(measured)
+    sign_free = InputSettings(
+        primitives=PrimitiveSettings(
+            angle_choice="canonical",
+            dihedral_encoding="cos",
+            linear_reference="molecule",
+            sign_free=True,
+        )
+    )
+    recipes = tuple(
+        recipe.model_copy(
+            update={
+                "inputs": sign_free,
+                "architecture": recipe.architecture.model_copy(update={"sign_carrier": True}),
+            }
+        )
+        for recipe in loaded.recipes
+    )
+    text = card.to_markdown(replace(measured, recipes=recipes))
+    assert "The network turns with the molecule; what moved came through its inputs" in text
+    assert "the inputs carry signs a mirror image turns" not in text.lower()
+    assert "with the pair features, a learned share" in text or "the sign carrier" in text
+    assert "linear reference molecule, sign-free pair features." in text

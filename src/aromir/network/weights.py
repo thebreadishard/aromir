@@ -52,6 +52,14 @@ class Recipe(BaseModel):
         if self.inputs.parity != self.architecture.parity_odd:
             msg = "the parity inputs and the parity-odd factor must be on or off together"
             raise ValueError(msg)
+        architecture = self.architecture
+        if (
+            architecture.sign_carrier
+            and architecture.n_pair_features
+            and not self.inputs.primitives.sign_free
+        ):
+            msg = "the sign carrier reads sign-free pair features: primitives.sign_free must be on"
+            raise ValueError(msg)
         return self
 
 

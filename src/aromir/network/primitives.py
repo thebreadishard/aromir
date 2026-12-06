@@ -18,7 +18,7 @@ builds them on a direction of the molecule instead, and changes nothing elsewher
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Final, Literal
+from typing import TYPE_CHECKING, Any, Final, Literal, Self
 
 import numpy as np
 from geometric.internal import (
@@ -30,7 +30,7 @@ from geometric.internal import (
     PrimitiveInternalCoordinates,
 )
 from geometric.molecule import Molecule
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, model_validator
 from rdkit import Chem
 
 from aromir.constants import ANGSTROM_PER_BOHR
@@ -98,6 +98,18 @@ class PrimitiveSettings(BaseModel):
     angle_choice: Literal["geometric", "canonical"] = "geometric"
     dihedral_encoding: Literal["raw", "cos", "cossin"] = "raw"
     linear_reference: Literal["lab", "molecule"] = "lab"
+    sign_free: bool = False
+    """Every value whose sign is a convention enters the pair features as its magnitude."""
+
+    @model_validator(mode="after")
+    def _sign_free_needs_cos(self) -> Self:
+        if self.sign_free and self.dihedral_encoding != "cos":
+            msg = (
+                "sign_free needs dihedral_encoding 'cos', the only encoding without a sign; "
+                f"got {self.dihedral_encoding!r}"
+            )
+            raise ValueError(msg)
+        return self
 
 
 @dataclass(frozen=True, eq=False)

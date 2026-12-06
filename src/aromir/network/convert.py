@@ -90,16 +90,19 @@ def settings(checkpoint: dict[str, Any]) -> tuple[Architecture, InputSettings]:
         n_pair_features=constructor.pop("n_pair_features"),
         sqm_scale=constructor.pop("sqm_scale"),
         parity_odd=constructor.pop("parity_odd"),
+        # checkpoints from before the sign carrier (6 Dec 2026) have none
+        sign_carrier=constructor.pop("sign_carrier", False),
     )
     if constructor:
         msg = (
             f"the checkpoint's constructor has settings aromir does not know: {sorted(constructor)}"
         )
         raise ValueError(msg)
-    every_key = set(PrimitiveSettings.model_fields)
-    primitive_keys = every_key & checkpoint.keys()
-    # checkpoints from before the linear reference name the other two and used the lab's
-    if primitive_keys not in (set(), {"angle_choice", "dihedral_encoding"}, every_key):
+    fields = tuple(PrimitiveSettings.model_fields)
+    primitive_keys = set(fields) & checkpoint.keys()
+    # older checkpoints name a leading part (two before the linear reference, three before
+    # sign-free features) and used the defaults of the rest
+    if primitive_keys not in [set(fields[:n]) for n in (0, 2, 3, len(fields))]:
         msg = f"the checkpoint names {sorted(primitive_keys)} without the other primitive settings"
         raise ValueError(msg)
     primitives = PrimitiveSettings(**{key: checkpoint[key] for key in primitive_keys})

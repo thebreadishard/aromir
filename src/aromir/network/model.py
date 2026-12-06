@@ -52,6 +52,8 @@ class Architecture(BaseModel):
     n_pair_features: int = Field(default=66, ge=0)
     sqm_scale: bool = True
     parity_odd: bool = False
+    sign_carrier: bool = False
+    """An off-diagonal ΔF_pq is F_pq times what the head reads, all of it sign-free."""
 
     @model_validator(mode="after")
     def _parity_or_pair_features(self) -> Self:
@@ -60,6 +62,9 @@ class Architecture(BaseModel):
                 "parity_odd with pair features: the pair features carry signed primitive "
                 "values, which the parity-odd factor does not combine with"
             )
+            raise ValueError(msg)
+        if self.parity_odd and self.sign_carrier:
+            msg = "parity_odd with sign_carrier: the carrier already turns every pair's sign"
             raise ValueError(msg)
         return self
 
@@ -222,20 +227,26 @@ class Encoder(nn.Module):
         return scalars, vectors
 
 
-def force_constant_inputs(inputs: NetworkInputs, *, parity_odd: bool) -> Tensor:
+def force_constant_inputs(
+    inputs: NetworkInputs, *, parity_odd: bool, sign_carrier: bool = False
+) -> Tensor:
     """Return the low-level force constants the head reads per pair, shape (P, 3).
 
-    (F_pq, F_pp, F_qq) in the order the pair is listed; with the parity-odd factor a mixed
-    pair's F_pq enters as |F_pq|, its sign carried back onto the output by the odd member's
-    sine (``DeltaHessianNetwork.delta_f``).
+    (F_pq, F_pp, F_qq) in the order the pair is listed. F_pq enters as |F_pq| for a mixed
+    pair under the parity-odd factor, its sign carried back onto the output by the odd
+    member's sine, and for every off-diagonal pair under the sign carrier, its sign carried
+    back by F_pq itself (``DeltaHessianNetwork.delta_f``).
     """
     p, q = inputs.pairs[:, 0], inputs.pairs[:, 1]
     force = inputs.force_constants
     low = torch.stack([force[p, q], force[p, p], force[q, q]], -1)
-    if not parity_odd:
+    if sign_carrier:
+        unsigned = p != q
+    elif parity_odd:
+        unsigned = inputs.odd[p] ^ inputs.odd[q]
+    else:
         return low
-    mixed = inputs.odd[p] ^ inputs.odd[q]
-    return torch.cat([torch.where(mixed, low[:, 0].abs(), low[:, 0])[:, None], low[:, 1:]], -1)
+    return torch.cat([torch.where(unsigned, low[:, 0].abs(), low[:, 0])[:, None], low[:, 1:]], -1)
 
 
 class DeltaHessianNetwork(nn.Module):
@@ -285,7 +296,10 @@ class DeltaHessianNetwork(nn.Module):
         pooled_norms = inputs.pool @ vector_norms
         p, q = inputs.pairs[:, 0], inputs.pairs[:, 1]
         force = inputs.force_constants
-        low = force_constant_inputs(inputs, parity_odd=self.architecture.parity_odd)
+        architecture = self.architecture
+        low = force_constant_inputs(
+            inputs, parity_odd=architecture.parity_odd, sign_carrier=architecture.sign_carrier
+        )
         mixed = inputs.odd[p] ^ inputs.odd[q] if self.architecture.parity_odd else None
         parts = [
             pooled_scalars[p] + pooled_scalars[q],
@@ -302,6 +316,9 @@ class DeltaHessianNetwork(nn.Module):
         if mixed is not None:
             odd_sine = torch.where(inputs.odd[p], inputs.sines[p], inputs.sines[q])
             delta = torch.where(mixed, delta * odd_sine, delta)
+        if architecture.sign_carrier:
+            carrier = force[p, q] / self.force_constant_scale[0]
+            delta = torch.where(p != q, delta * carrier, delta)
         if self.low_level_share is not None:
             delta = delta + self.low_level_share[inputs.pair_classes] * force[p, q]
         return delta

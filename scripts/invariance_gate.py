@@ -118,6 +118,9 @@ class Gate:
     def __init__(self, loaded: release.Release) -> None:
         """Hold ``loaded`` to the gate; refuse seeds that build or read their inputs apart."""
         settings = {recipe.inputs for recipe in loaded.recipes}
+        if any(network.architecture.sign_carrier for network in loaded.networks):
+            msg = "a sign-carrier head: the gate judges turned rows by parity and does not know it"
+            raise SystemExit(msg)
         flags = {network.architecture.parity_odd for network in loaded.networks}
         if len(settings) != 1 or len(flags) != 1:
             msg = "the release's seeds build or read their inputs in more than one way"

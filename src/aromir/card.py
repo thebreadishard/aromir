@@ -307,7 +307,8 @@ def _sameness(release: Release) -> list[str]:
             f"- **{name[0].upper()}{name[1:]}** moved band positions by up to {seen} "
             f"({spread.n_trials} trial(s) per molecule). These are the largest seen, not bounds."
         )
-    settings = release.recipes[0].inputs.primitives
+    recipe = release.recipes[0]
+    settings = recipe.inputs.primitives
     causes = []
     if settings.linear_reference == "lab":
         causes.append(
@@ -315,7 +316,14 @@ def _sameness(release: Release) -> list[str]:
         )
     if settings.dihedral_encoding == "raw":
         causes.append("a dihedral enters with its sign")
-    reason = ", and ".join(causes) or "the inputs carry signs a mirror image turns"
+    # the carrier turns every sign the inputs carry: what is left moved through the inputs
+    remaining = (
+        "the network turns with the molecule; what moved came through its inputs, which each "
+        "presentation computes anew, and through single-precision arithmetic"
+        if recipe.architecture.sign_carrier
+        else "the inputs carry signs a mirror image turns"
+    )
+    reason = ", and ".join(causes) or remaining
     reason = reason[0].upper() + reason[1:]
     return [
         *lines,
@@ -407,6 +415,7 @@ def _architecture(release: Release) -> list[str]:
             ("the pair features", architecture.n_pair_features > 0),
             ("a learned share of the low level's own force constant", architecture.sqm_scale),
             ("the parity-odd factor", architecture.parity_odd),
+            ("the sign carrier", architecture.sign_carrier),
         )
         if on
     ]
@@ -429,7 +438,8 @@ def _architecture(release: Release) -> list[str]:
         (
             f"- Pair pattern {inputs.pattern}; primitives by the {inputs.primitives.angle_choice} "
             f"angle choice, dihedrals {inputs.primitives.dihedral_encoding}"
-            f"{_linear_reference_text(inputs.primitives.linear_reference)}."
+            f"{_linear_reference_text(inputs.primitives.linear_reference)}"
+            f"{', sign-free pair features' if inputs.primitives.sign_free else ''}."
         ),
         f"- {n_parameters:,} parameters per seed.",
     ]
