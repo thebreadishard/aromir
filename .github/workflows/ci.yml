@@ -80,9 +80,9 @@ jobs:
         env:
           RDKIT: ${{ matrix.rdkit }}
       - run: pip list
-      - name: Load both bundled releases
+      - name: Load every bundled release
         run: |
-          python -c 'from aromir import release; [print(release.load(release.bundled().parent / v).network_version) for v in ("v1.3", "v1.4")]'
+          python -c 'from aromir import release; [print(release.load(release.bundled().parent / v).network_version) for v in ("v1.3", "v1.4", "v1.5")]'
       - run: pytest -m "not quantum" tests/test_admission.py tests/test_bundled_release.py tests/test_certificate.py tests/test_order_pins.py tests/test_own_spread.py
 
   package:
@@ -112,7 +112,9 @@ jobs:
           esac
           aromir check "c1ccc2ccccc2c1"
           aromir card --out card.md
-          cmp card.md "$releases/v1.4/MODEL_CARD.md"
+          cmp card.md "$releases/v1.5/MODEL_CARD.md"
+          aromir card --release "$releases/v1.4" --out card_v14.md
+          cmp card_v14.md "$releases/v1.4/MODEL_CARD.md"
           aromir card --release "$releases/v1.3" --out card_v13.md
           cmp card_v13.md "$releases/v1.3/MODEL_CARD.md"
           mkdir -p test_sets/a && cp "$FIXTURE" test_sets/a/

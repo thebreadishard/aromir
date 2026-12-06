@@ -1,4 +1,4 @@
-"""Releases v1.3 and v1.4 on stored Hessians: what one molecule's answer does not depend on.
+"""Releases v1.3, v1.4 and v1.5 on stored Hessians: what one molecule's answer does not depend on.
 
 A molecule turned in space, its mirror image and another listing of its atoms are the same
 molecule. Neither release treats them alike in every case: their internal coordinates
@@ -33,7 +33,7 @@ if TYPE_CHECKING:
 
     from aromir.molecule import FloatArray, Geometry
 
-VERSIONS = ("v1.3", "v1.4")
+VERSIONS = ("v1.3", "v1.4", "v1.5")
 SAME_CM = 1e-3
 """Two answers to one molecule agree when no band differs by more: single-precision noise
 in ΔH moves a band by 1e-5 cm⁻¹."""
@@ -41,9 +41,10 @@ N_LISTINGS = 5
 LARGEST_CHANGE_CM = {
     "v1.3": {"turned nitrile": 3.7298, "mirrored biphenyl": 2.5996, "listed biphenyl": 3.0594},
     "v1.4": {"turned nitrile": 0.9177, "mirrored biphenyl": 2.6687, "listed biphenyl": 2.8521},
+    "v1.5": {"turned nitrile": 1.5321, "mirrored biphenyl": 1.0855, "listed biphenyl": 2.5865},
 }
 """The largest band change of each case below, cm⁻¹, as each release gave it on 19 November
-2026 (v1.3's as on 16 November)."""
+2026 (v1.3's as on 16 November, v1.5's as on 6 December)."""
 BENZENE_BAND_ERROR_CM = {"ring-ip": 1.2020, "CH-stretch": 0.9184, "CH-oop": 1.9816, "other": 0.4655}
 BENZENE_FIRST_ORDER_CM = {
     "ring-ip": (0.9594, 2.8141, 1.3519),

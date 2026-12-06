@@ -72,6 +72,35 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Network v1.5 replaces v1.4 inside the package (`release.BUNDLED_VERSION`), again as its
+  release networks (1253 labelled entries: 1199 distinct neutral molecules and the radical
+  cations of 50) with the errors and licence of its measurement networks, measured with
+  `aromir evaluate` on v1.4's two test sets; v1.4 and v1.3 stay in the package for
+  `--release`. The training project's search chose its recipe and promoted it over v1.4 on
+  those test sets; its measurement networks trained on 1196 entries, v1.4's on 1075. The
+  error of what aromir prints, the band error of the seeds' mean in cm⁻¹, v1.4 → v1.5:
+
+  | family | test set (a), 8 molecules | test set (b), 40 molecules |
+  |---|---|---|
+  | ring-ip | 1.17 → 1.11 [0.74–1.52] | 1.22 → 1.36 [1.17–1.52] |
+  | CH-stretch | 0.80 → 0.84 [0.37–1.33] | 1.67 → 1.60 [1.30–1.86] |
+  | CH-oop | 1.88 → 1.17 [0.63–1.91] | 1.26 → 1.00 [0.73–1.26] |
+  | other | 2.38 → 2.33 [1.22–3.26] | 2.10 → 1.74 [1.57–1.91] |
+
+  The interval is v1.5's, from resampling the test set's molecules. CH-oop on test set (a)
+  and CH-oop and 'other' on test set (b) improve the most; ring-ip on test set (b) is
+  worse. All four families stay licensed; on test set (a) only 'other' is still on thin
+  ground (8 % of the resamples above the line), CH-oop no longer. The domain is v1.4's: the same elements, 8 to 40 atoms, the
+  same training chemistry (nitro groups and an aromatic N-oxide as the only charged sites,
+  rings of aromatic atoms of 4 to 7 atoms). The cation clause states v1.4's measurement,
+  which was not repeated for v1.5, and says so.
+- v1.5 ships its own `invariance.json` (`scripts/measure_invariance.py`, the same molecules
+  and trials): with / without a nitrile or an alkyne, 7.39 / 0.00 cm⁻¹ under a rotation
+  (v1.4: 11.20 / 0.00), 2.69 / 1.09 for the mirror image (4.46 / 2.67) and 6.24 / 2.61
+  between listings of one xyz geometry (11.03 / 2.85). Its largest changes on the stored
+  molecules are pinned beside v1.3's and v1.4's (turned benzonitrile 1.53, mirrored
+  biphenyl 1.09, listed biphenyl 2.59 cm⁻¹), and so is its ΔH for 4-cyanobiphenyl, which
+  CI checks on every platform. The README and the shipped model card are v1.5's.
 - The certificate names the weights and the release it was made with: `certificate.json`
   records each seed's tensor SHA-256 by seed name (as `release.json` binds them) and the
   release, named without the machine's paths: `aromir/releases/v1.4` for a release inside

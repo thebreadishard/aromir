@@ -9,6 +9,11 @@
   matrix took its rank from the molecule. Written by
   `probes/results_m1/aromir_pinv_2026-11-16/make_release_fixture.py` of the capstone
   repository.
+- `delta_h_biphenyl_cn_v1.4.npz`, `delta_h_biphenyl_cn_v1.5.npz`: the same molecule and Hessian
+  with the three seeds' ΔH of release v1.4 and of v1.5 (`delta_h_linux`), computed in
+  Ubuntu under WSL with numpy 2.5.4. Written by `make_v14_pin.py` and `make_v15_pin.py` in
+  `probes/results_m1/aromir_v14_release_2026-11-18` and `aromir_v15_release_2026-12-06` of
+  the capstone repository.
 - `stored_benzonitrile.npz`, `stored_biphenyl.npz`: a molecule with a linear group and a
   twisted one at their stored B3LYP/6-31G* geometries (`symbols`, `coords_bohr`) with their
   analytic B3LYP Hessians, rigid motions projected out (`hessian`): what the invariance
