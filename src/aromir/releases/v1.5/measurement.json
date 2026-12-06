@@ -1269,6 +1269,7 @@
   "without_cm": 1.47,
   "with_cm": 5.37,
   "n_networks": 1,
+  "recipe_version": "1.4",
   "source": "probes/results_m1/v14_data_read_2026-11-17/probe_nop3c.txt of thebreadishard/udacity-capstone-plan (plan 05), measured with v1.4's recipe on 17 November 2026 and not measured again for v1.5"
  }
 }

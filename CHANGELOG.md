@@ -95,7 +95,15 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   ground (8 % of the resamples above the line), CH-oop no longer. The domain is v1.4's: the same elements, 8 to 40 atoms, the
   same training chemistry (nitro groups and an aromatic N-oxide as the only charged sites,
   rings of aromatic atoms of 4 to 7 atoms). The cation clause states v1.4's measurement,
-  which was not repeated for v1.5.
+  which was not repeated for v1.5, and the certificate says it was made with v1.4's recipe.
+- A cation test may name the network version whose recipe it was made with
+  (`recipe_version`), when it is not the version of the record that carries it; the
+  certificate's clause then says "in a test made with v1.4's recipe". A record that names
+  its own version there is refused.
+- `release.json` has a record format: format 2 (`"record_format": 2`, from v1.5) binds
+  `invariance.json` by the SHA-256 of its content beside the four records format 1 binds;
+  a record without the field is format 1, so v1.4's loads unchanged. The model card names
+  the records its format binds. `RECORDED_FILES` is now `RECORDED_FILES_BY_FORMAT`.
 - A band's own spread withholds more licences on v1.5 than on v1.4 for some molecules and
   fewer for others. Of the molecules `tests/test_own_spread.py` measures, diphenyl ether
   moves a band by up to 5.88 cm⁻¹ (v1.4: 1.40) and 4 of its 63 bands are not licensed

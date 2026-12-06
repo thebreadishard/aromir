@@ -411,7 +411,7 @@ def test_an_invariance_record_without_the_weights_it_measured_is_refused(tmp_pat
         release.load(folder)
 
 
-@pytest.mark.parametrize("version", ["v1.3", "v1.4", "v1.5"])
+@pytest.mark.parametrize("version", ["v1.3", "v1.4"])
 def test_a_release_whose_card_names_its_invariance_record_needs_it(
     version: str, tmp_path: Path
 ) -> None:
@@ -422,6 +422,17 @@ def test_a_release_whose_card_names_its_invariance_record_needs_it(
         release.load(folder)
     (folder / release.CARD_FILE).unlink()
     assert release.load(folder).invariance is None
+
+
+def test_a_release_whose_release_json_binds_its_invariance_record_needs_it(
+    tmp_path: Path,
+) -> None:
+    folder = tmp_path / "v1.5"
+    shutil.copytree(release.bundled().parent / "v1.5", folder)
+    (folder / release.INVARIANCE_FILE).unlink()
+    (folder / release.CARD_FILE).unlink()
+    with pytest.raises(RefusedError, match=r"invariance\.json, which release\.json binds by hash"):
+        release.load(folder)
 
 
 @pytest.mark.parametrize("version", ["v1.3", "v1.4", "v1.5"])

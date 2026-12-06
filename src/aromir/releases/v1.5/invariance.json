@@ -26,5 +26,5 @@
   "seed-1": "c73e617373f675a469b7333d5452d296fa063f838eec268d8c471596c5742314",
   "seed-2": "7ccf85b6177f5c3e96f45f683dd16109ab2eb3634d807628616988c1eaf9207c"
  },
- "source": "scripts/measure_invariance.py of aromir at 0e099e0818c64b6a22e7956eef0ae136ce0b64c8, 2026-12-06, on the release networks v1.5 ships (their tensors are named in tensor_sha256): benzonitrile, phenylacetylene and diphenylacetylene with a linear group; benzene, biphenyl, 2-methylnaphthalene and phenol without; stored B3LYP geometries and Hessians of thebreadishard/capstone-data (modules/05_support_predictor/corpus/molecules), the trials of v1.3's record"
+ "source": "scripts/measure_invariance.py of aromir at 916a5374db3be0d8f58b9183556a6a6f588da775, 2026-12-06, on the release networks release ships (their tensors are named in tensor_sha256): benzonitrile, phenylacetylene and diphenylacetylene with a linear group; benzene, biphenyl, 2-methylnaphthalene and phenol without; stored B3LYP geometries and Hessians of thebreadishard/capstone-data (modules/05_support_predictor/corpus/molecules), the trials of v1.3's record"
 }

@@ -103,8 +103,8 @@ its *release networks* are trained on the labelled entries of their training poo
 test sets' molecules included, and are what the folder ships. v1.4 and v1.5 are such pairs. Such a folder holds the release networks'
 seeds and `training.json`, the measurement networks' training record as
 `measurement.json`, and `release.json`: the hashes of the shipped seeds' tensor files
-(a folder whose seeds are other ones is refused), the SHA-256 of the content of the four
-records beside it (the content as Python's JSON reader gives it, so 1 and 1.0 differ; a
+(a folder whose seeds are other ones is refused), the SHA-256 of the content of the
+records beside it — four for v1.4, five for v1.5, whose `invariance.json` is among them (the content as Python's JSON reader gives it, so 1 and 1.0 differ; a
 record changed afterwards is refused: a guard against an accidental
 change, not a signature, and `release.json`'s own fields are bound by nothing), the
 checkpoints of both kinds by hash and the

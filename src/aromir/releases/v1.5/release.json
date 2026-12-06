@@ -14,11 +14,13 @@
   "seed-1": "c73e617373f675a469b7333d5452d296fa063f838eec268d8c471596c5742314",
   "seed-2": "7ccf85b6177f5c3e96f45f683dd16109ab2eb3634d807628616988c1eaf9207c"
  },
+ "record_format": 2,
  "record_sha256": {
   "evaluation.json": "e3252293fd782a0fc046df863fe68bd4a535f9b75ca99ffa8ac267652779477b",
-  "training.json": "237935a3b4340d2087e6c9c7c7a17e20c0602ebb3fb7812a02ce9c250c1f5dbb",
-  "measurement.json": "4424355dc9e9ab650d72d7356e9d05a5adcaba738920da94add0c074e46ab6b0",
-  "measured.json": "8367cc8f06a9bc4e9ecf050c7123f15b932b51ade49fc59c07071f3804f5c6c3"
+  "training.json": "0f6788a1dee434b63d6c02a6382df515eba83d3fa17757ec296920eb84c27d2f",
+  "measurement.json": "c9e91f4a2b824a4829a5cd21fc31b63ffa36ca7d924ea87eb99f2c312cdfce5e",
+  "measured.json": "8367cc8f06a9bc4e9ecf050c7123f15b932b51ade49fc59c07071f3804f5c6c3",
+  "invariance.json": "13d650078457982cbc96905b19cc449c8c12693c16947c692762cfdd17e6770a"
  },
  "release_checkpoints": {
   "E7_rungC_v14s3win_c07_release_model_n1253_seed0.pt": "ba14794f2d2e1e66",
