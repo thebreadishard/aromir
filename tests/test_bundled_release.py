@@ -33,8 +33,8 @@ MEASUREMENT_CHECKPOINTS = {
     "E7_rungC_v14s3win_c07_model_n1203_seed1.pt": "74a61242d24a5aca",
     "E7_rungC_v14s3win_c07_model_n1203_seed2.pt": "da23f26bbf29a1a2",
 }
-"""The training checkpoints v1.5 was converted from, as the training project's release checks of
-benzene on 18 November 2026 names them."""
+"""The training checkpoints v1.5 was converted from, as the training project's release checks
+of 6 December 2026 name them."""
 DELTA_H_TOLERANCE = 1e-6
 """hartree/bohr². Single-precision arithmetic on another build: Linux and Windows differ by
 7e-9 for this molecule, whose largest ΔH element is 0.040, and by 2.4e-7 at most over 76
@@ -63,9 +63,11 @@ def test_the_card_command_without_a_release_prints_the_shipped_card(
     assert capsys.readouterr().out == shipped
 
 
-def test_the_shipped_model_card_is_the_one_the_release_writes() -> None:
-    shipped = (release.bundled() / "MODEL_CARD.md").read_text(encoding="utf-8")
-    assert shipped == card.to_markdown(release.load(release.bundled()))
+@pytest.mark.parametrize("version", ["1.3", "1.4", "1.5"])
+def test_each_shipped_model_card_is_the_one_its_release_writes(version: str) -> None:
+    folder = release.bundled().parent / f"v{version}"
+    shipped = (folder / "MODEL_CARD.md").read_text(encoding="utf-8")
+    assert shipped == card.to_markdown(release.load(folder))
 
 
 @pytest.mark.parametrize(("version", "name", "key"), PLATFORM_PINS)

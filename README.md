@@ -183,10 +183,12 @@ release's `invariance.json` records the same kind of spread on a few fixed molec
 (v1.5: up to 7.39 cm⁻¹ with a linear group, a nitrile or an alkyne, whose angle is
 measured against a fixed axis in space, and 2.61 without); the card and the certificate
 state it as context, and it decides no licence: a molecule outside those few can move
-further, and one with a linear group can move less. 9-methylanthracene, which has no
-linear group, moves its methyl torsion on v1.4 by 9.95 cm⁻¹ under a swap of its equivalent
-atoms (5.16 with the torsion real at 40 cm⁻¹), more than v1.4's record of 2.85; benzonitrile, which
-has one, moves by 2.78 at most and is licensed.
+further, and one with a linear group can move less. On v1.5 diphenyl ether, which has no
+linear group, moves a band by 5.88 cm⁻¹, more than the record's 2.61, and 4 of its 63
+bands are not licensed; benzonitrile, which has one, moves by 4.51 at most, and 32 of its
+33 bands are licensed. On v1.4 the two moved by 1.40 and 2.78 with every band licensed,
+and 9-methylanthracene's methyl torsion by 9.95 under a swap of its equivalent atoms
+(1.20 on v1.5).
 
 `aromir card` writes the release's model card the same way: what
 the network is, what it was trained on, its measured error per family, and where it

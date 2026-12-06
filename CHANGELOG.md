@@ -76,24 +76,32 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   release networks (1253 labelled entries: 1199 distinct neutral molecules and the radical
   cations of 50) with the errors and licence of its measurement networks, measured with
   `aromir evaluate` on v1.4's two test sets; v1.4 and v1.3 stay in the package for
-  `--release`. The training project's search chose its recipe and promoted it over v1.4 on
-  those test sets; its measurement networks trained on 1196 entries, v1.4's on 1075. The
-  error of what aromir prints, the band error of the seeds' mean in cm⁻¹, v1.4 → v1.5:
+  `--release`. The training project's search chose its recipe on a selection set of its own,
+  and the recipe was promoted over v1.4 on those test sets; its measurement networks
+  trained on 1196 entries, v1.4's on 1075. The measurement networks' band error of the
+  seeds' mean, the error bar of what aromir prints, in cm⁻¹, v1.4 → v1.5:
 
-  | family | test set (a), 8 molecules | test set (b), 40 molecules |
+  | family | test set (a) | test set (b) |
   |---|---|---|
   | ring-ip | 1.17 → 1.11 [0.74–1.52] | 1.22 → 1.36 [1.17–1.52] |
   | CH-stretch | 0.80 → 0.84 [0.37–1.33] | 1.67 → 1.60 [1.30–1.86] |
   | CH-oop | 1.88 → 1.17 [0.63–1.91] | 1.26 → 1.00 [0.73–1.26] |
   | other | 2.38 → 2.33 [1.22–3.26] | 2.10 → 1.74 [1.57–1.91] |
 
-  The interval is v1.5's, from resampling the test set's molecules. CH-oop on test set (a)
+  Test set (a) has 8 molecules, (b) 40 (CH-oop bands: 5 and 8 of them). The interval is
+  v1.5's, from resampling the test set's molecules. CH-oop on test set (a)
   and CH-oop and 'other' on test set (b) improve the most; ring-ip on test set (b) is
   worse. All four families stay licensed; on test set (a) only 'other' is still on thin
   ground (8 % of the resamples above the line), CH-oop no longer. The domain is v1.4's: the same elements, 8 to 40 atoms, the
   same training chemistry (nitro groups and an aromatic N-oxide as the only charged sites,
   rings of aromatic atoms of 4 to 7 atoms). The cation clause states v1.4's measurement,
-  which was not repeated for v1.5, and says so.
+  which was not repeated for v1.5.
+- A band's own spread withholds more licences on v1.5 than on v1.4 for some molecules and
+  fewer for others. Of the molecules `tests/test_own_spread.py` measures, diphenyl ether
+  moves a band by up to 5.88 cm⁻¹ (v1.4: 1.40) and 4 of its 63 bands are not licensed
+  (v1.4: none), benzonitrile by 4.51 (2.78) with 32 of 33 licensed (33), and
+  9-methylanthracene's methyl torsion by 1.20 (9.95); benzene and biphenyl move less.
+  The tests' pins of these spreads stay on v1.4, which they were measured with.
 - v1.5 ships its own `invariance.json` (`scripts/measure_invariance.py`, the same molecules
   and trials): with / without a nitrile or an alkyne, 7.39 / 0.00 cm⁻¹ under a rotation
   (v1.4: 11.20 / 0.00), 2.69 / 1.09 for the mirror image (4.46 / 2.67) and 6.24 / 2.61
