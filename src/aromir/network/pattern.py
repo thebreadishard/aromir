@@ -14,6 +14,7 @@ import numpy as np
 
 from aromir.network import graph
 from aromir.network.primitives import (
+    ANGLE,
     BOND,
     DIHEDRAL,
     LINEAR_ANGLE,
@@ -47,7 +48,7 @@ PAIR_CLASSES: Final = (
     "off_dist2",
     "off_dist3",
 )
-_DIAGONAL_CLASS: Final = {BOND: 0, 1: 1, DIHEDRAL: 2}
+_DIAGONAL_CLASS: Final = {BOND: 0, ANGLE: 1, DIHEDRAL: 2}
 _DIAGONAL_OTHER: Final = 3
 _BOND_BOND: Final = 4
 _OFF_OTHER: Final = 5

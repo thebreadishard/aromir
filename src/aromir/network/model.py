@@ -68,7 +68,7 @@ class Architecture(BaseModel):
             )
             raise ValueError(msg)
         if self.parity_odd and self.sign_carrier:
-            msg = "parity_odd with sign_carrier: the carrier already turns every pair's sign"
+            msg = "parity_odd with sign_carrier: the carrier already turns every sign pair's sign"
             raise ValueError(msg)
         return self
 

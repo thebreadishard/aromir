@@ -27,6 +27,9 @@ SMALL = Architecture(n_features=16, n_blocks=2, hidden=24)
 CARRIER = SMALL.model_copy(update={"sign_carrier": True})
 SIGNED = PrimitiveSettings(dihedral_encoding="cos")
 SIGN_FREE = PrimitiveSettings(dihedral_encoding="cos", sign_free=True)
+SIGN_FREE_MOLECULE = PrimitiveSettings(
+    dihedral_encoding="cos", linear_reference="molecule", sign_free=True
+)
 TOLERANCE = 1e-4
 """Relative to the largest element of ΔH; the network computes in single precision."""
 
@@ -35,6 +38,12 @@ TOLERANCE = 1e-4
 def biphenyl() -> Geometry:
     """Twisted: its dihedrals turn sign in a mirror image."""
     return geometry.start_from_smiles("c1ccc(cc1)-c1ccccc1")
+
+
+@pytest.fixture(scope="module")
+def benzonitrile() -> Geometry:
+    """Two linear bends at the nitrile carbon."""
+    return geometry.start_from_smiles("N#Cc1ccccc1")
 
 
 @pytest.fixture(scope="module")
@@ -111,9 +120,16 @@ def test_the_carrier_follows_every_row_sign_convention(biphenyl: Geometry) -> No
         assert (np.abs(there - here).max() / np.abs(here).max() <= TOLERANCE) == follows
 
 
-def test_only_the_sign_pairs_lose_their_coupling_s_sign(biphenyl: Geometry) -> None:
-    hessian = random_hessian(biphenyl.n_atoms, seed=1)
-    built = inputs.build(biphenyl, hessian, inputs.InputSettings(primitives=SIGN_FREE))
+@pytest.mark.parametrize(
+    ("molecule_name", "settings"),
+    [("biphenyl", SIGN_FREE), ("benzonitrile", SIGN_FREE_MOLECULE)],
+)
+def test_only_the_sign_pairs_lose_their_coupling_s_sign(
+    molecule_name: str, settings: PrimitiveSettings, request: pytest.FixtureRequest
+) -> None:
+    molecule = request.getfixturevalue(molecule_name)
+    hessian = random_hessian(molecule.n_atoms, seed=1)
+    built = inputs.build(molecule, hessian, inputs.InputSettings(primitives=settings))
     signs = sign_pairs(built).numpy()
     p, q = built.pairs[:, 0].numpy(), built.pairs[:, 1].numpy()
     force = built.force_constants.numpy()[p, q]
@@ -126,6 +142,27 @@ def test_only_the_sign_pairs_lose_their_coupling_s_sign(biphenyl: Geometry) -> N
     coupling = built.pair_features.numpy()[:, -3]
     np.testing.assert_allclose(coupling[signs], np.abs(force[signs]), rtol=1e-5)
     np.testing.assert_allclose(coupling[others], force[others], rtol=1e-5)
+
+
+def test_a_linear_bend_s_pairs_are_sign_pairs(benzonitrile: Geometry) -> None:
+    hessian = random_hessian(benzonitrile.n_atoms, seed=1)
+    settings = inputs.InputSettings(primitives=SIGN_FREE_MOLECULE)
+    built = inputs.build(benzonitrile, hessian, settings)
+    kinds = primitives.build(benzonitrile, SIGN_FREE_MOLECULE).internals
+    linear = [k for k, p in enumerate(kinds) if primitives.kind(p) == primitives.LINEAR_ANGLE]
+    assert len(linear) == 2
+    p, q = built.pairs[:, 0].numpy(), built.pairs[:, 1].numpy()
+    holds = (p != q) & (np.isin(p, linear) | np.isin(q, linear))
+    assert holds.any()
+    assert sign_pairs(built).numpy()[holds].all()
+
+
+def test_the_carrier_turns_with_a_nitrile_s_mirror_image(benzonitrile: Geometry) -> None:
+    hessian = random_hessian(benzonitrile.n_atoms, seed=1)
+    image, image_hessian, block = _mirrored(benzonitrile, hessian)
+    here = _correction(CARRIER, benzonitrile, hessian, SIGN_FREE_MOLECULE)
+    there = _correction(CARRIER, image, image_hessian, SIGN_FREE_MOLECULE)
+    assert np.abs(there - block @ here @ block.T).max() / np.abs(here).max() <= TOLERANCE
 
 
 def test_the_carrier_leaves_a_bond_pair_free_where_its_coupling_is_zero(
