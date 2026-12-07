@@ -99,7 +99,11 @@ class PrimitiveSettings(BaseModel):
     dihedral_encoding: Literal["raw", "cos", "cossin"] = "raw"
     linear_reference: Literal["lab", "molecule"] = "lab"
     sign_free: bool = False
-    """Every value whose sign is a convention enters the pair features as its magnitude."""
+    """Every value whose sign is a convention enters the pair features as its magnitude.
+
+    So does the coupling F_ij of a pair holding a dihedral, out-of-plane, linear or other
+    primitive; a pair of bonds and angles keeps its coupling's sign, which is physical.
+    """
 
     @model_validator(mode="after")
     def _sign_free_needs_cos(self) -> Self:

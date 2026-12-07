@@ -63,6 +63,15 @@ N_PRIMITIVE_FEATURES: Final = _RING_COUNT_SLOT + 1
 N_PAIR_EXTRAS: Final = 8
 # a value whose sign follows the atom order or the reference; a dihedral's is its encoding's
 _SIGNED_VALUE_KINDS: Final = frozenset({OUT_OF_PLANE, LINEAR_ANGLE, OTHER})
+SIGN_ROW_KINDS: Final = _SIGNED_VALUE_KINDS | {DIHEDRAL}
+"""Primitives whose row sign is a convention (a mirror turns a dihedral's).
+
+A bond's or an angle's row sign is physical.
+"""
+SIGN_ROW_DIAGONAL_CLASSES: Final = tuple(
+    sorted({_DIAGONAL_CLASS.get(row_kind, _DIAGONAL_OTHER) for row_kind in SIGN_ROW_KINDS})
+)
+"""The classes of the diagonal pairs of ``SIGN_ROW_KINDS`` rows."""
 
 
 def n_pair_features(settings: PrimitiveSettings) -> int:
@@ -230,7 +239,7 @@ def _off_diagonal_pair(
 
 
 def _extras(
-    pair: _Pair, force_constants: FloatArray, i: int, j: int, *, sign_free: bool
+    pair: _Pair, force_constants: FloatArray, i: int, j: int, *, unsigned_coupling: bool
 ) -> list[float]:
     coupling = force_constants[i, j]
     return [
@@ -239,7 +248,7 @@ def _extras(
         float(pair.ring_path == 1),
         float(pair.ring_path == 2),
         float(pair.ring_path >= 3),
-        abs(coupling) if sign_free and i != j else coupling,
+        abs(coupling) if unsigned_coupling else coupling,
         force_constants[i, i] * force_constants[j, j],
         float(i == j),
     ]
@@ -275,8 +284,15 @@ def build(
                 )
             if held is None:
                 continue
+            sign_pair = i != j and (kinds[i] in SIGN_ROW_KINDS or kinds[j] in SIGN_ROW_KINDS)
             extras = np.array(
-                _extras(held, force_constants, i, j, sign_free=settings.sign_free),
+                _extras(
+                    held,
+                    force_constants,
+                    i,
+                    j,
+                    unsigned_coupling=settings.sign_free and sign_pair,
+                ),
                 dtype=np.float32,
             )
             pairs.append((i, j))

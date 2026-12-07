@@ -1,4 +1,4 @@
-"""The sign carrier: every input sign-free, an off-diagonal ΔF_pq that turns with F_pq."""
+"""The sign carrier: on pairs holding a sign-convention row, a ΔF_pq that turns with F_pq."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from aromir import geometry
 from aromir.molecule import FloatArray, Geometry
 from aromir.network import convert, inputs, pattern, primitives, weights
 from aromir.network.inputs import InputSettings
-from aromir.network.model import Architecture
+from aromir.network.model import Architecture, force_constant_inputs, sign_pairs
 from aromir.network.primitives import OUT_OF_PLANE, PrimitiveSettings
 from test_network_weights import _trainer_checkpoint
 
@@ -76,22 +76,85 @@ def test_the_carrier_turns_with_a_mirror_image(
         assert (gap <= TOLERANCE) == follows
 
 
-def test_the_carrier_follows_every_row_sign_convention(biphenyl: Geometry) -> None:
-    hessian = random_hessian(biphenyl.n_atoms, seed=1)
-    built = inputs.build(biphenyl, hessian, inputs.InputSettings(primitives=SIGN_FREE))
-    signs = torch.as_tensor(
-        np.random.default_rng(3).choice([-1.0, 1.0], size=built.wilson_b.shape[0]),
-        dtype=built.wilson_b.dtype,
+def _sign_rows(built: inputs.NetworkInputs) -> np.ndarray:
+    p, q = built.pairs[:, 0].numpy(), built.pairs[:, 1].numpy()
+    rows = np.zeros(built.wilson_b.shape[0], dtype=bool)
+    diagonal = p == q
+    rows[p[diagonal]] = np.isin(
+        built.pair_classes.numpy()[diagonal], pattern.SIGN_ROW_DIAGONAL_CLASSES
     )
-    turned = dataclasses.replace(
+    return rows
+
+
+def _rows_turned(built: inputs.NetworkInputs, turn: np.ndarray) -> inputs.NetworkInputs:
+    draw = np.random.default_rng(3).choice([-1.0, 1.0], size=turn.size)
+    draw[np.flatnonzero(turn)[0]] = -1.0
+    signs = torch.as_tensor(np.where(turn, draw, 1.0), dtype=built.wilson_b.dtype)
+    return dataclasses.replace(
         built,
         wilson_b=signs[:, None] * built.wilson_b,
         force_constants=signs[:, None] * built.force_constants * signs[None, :],
     )
-    for architecture, follows in ((CARRIER, True), (SMALL, False)):
+
+
+def test_the_carrier_follows_every_row_sign_convention(biphenyl: Geometry) -> None:
+    hessian = random_hessian(biphenyl.n_atoms, seed=1)
+    built = inputs.build(biphenyl, hessian, inputs.InputSettings(primitives=SIGN_FREE))
+    sign_rows = _sign_rows(built)
+    assert sign_rows.any()
+    assert not sign_rows.all()
+    # a bond's or an angle's row sign is physical: the carrier reads it and need not follow
+    cases = ((sign_rows, CARRIER, True), (sign_rows, SMALL, False), (~sign_rows, CARRIER, False))
+    for turn, architecture, follows in cases:
         network = random_network(architecture, seed=0)
-        here, there = (weights.correction(network, b) for b in (built, turned))
+        here, there = (weights.correction(network, b) for b in (built, _rows_turned(built, turn)))
         assert (np.abs(there - here).max() / np.abs(here).max() <= TOLERANCE) == follows
+
+
+def test_only_the_sign_pairs_lose_their_coupling_s_sign(biphenyl: Geometry) -> None:
+    hessian = random_hessian(biphenyl.n_atoms, seed=1)
+    built = inputs.build(biphenyl, hessian, inputs.InputSettings(primitives=SIGN_FREE))
+    signs = sign_pairs(built).numpy()
+    p, q = built.pairs[:, 0].numpy(), built.pairs[:, 1].numpy()
+    force = built.force_constants.numpy()[p, q]
+    others = (p != q) & ~signs
+    assert signs.any()
+    assert others.any()
+    low = force_constant_inputs(built, parity_odd=False, sign_carrier=True).numpy()[:, 0]
+    np.testing.assert_array_equal(low[signs], np.abs(force[signs]))
+    np.testing.assert_array_equal(low[~signs], force[~signs])
+    coupling = built.pair_features.numpy()[:, -3]
+    np.testing.assert_allclose(coupling[signs], np.abs(force[signs]), rtol=1e-5)
+    np.testing.assert_allclose(coupling[others], force[others], rtol=1e-5)
+
+
+def test_the_carrier_leaves_a_bond_pair_free_where_its_coupling_is_zero(
+    biphenyl: Geometry,
+) -> None:
+    hessian = random_hessian(biphenyl.n_atoms, seed=1)
+    built = inputs.build(biphenyl, hessian, inputs.InputSettings(primitives=SIGN_FREE))
+    p, q = built.pairs[:, 0], built.pairs[:, 1]
+    force = built.force_constants.clone()
+    off = p != q
+    force[p[off], q[off]] = 0.0
+    force[q[off], p[off]] = 0.0
+    zeroed = dataclasses.replace(built, force_constants=force)
+    network = random_network(CARRIER, seed=0)
+    with torch.no_grad():
+        delta = network.delta_f(zeroed).numpy()
+    signs = sign_pairs(zeroed).numpy()
+    bond_pairs = off.numpy() & ~signs
+    assert np.abs(delta[bond_pairs]).min() > 0
+    np.testing.assert_array_equal(delta[signs], 0.0)
+
+
+def test_sign_pairs_refuses_a_pattern_without_every_diagonal(biphenyl: Geometry) -> None:
+    hessian = random_hessian(biphenyl.n_atoms, seed=1)
+    built = inputs.build(biphenyl, hessian, inputs.InputSettings(primitives=SIGN_FREE))
+    keep = torch.arange(built.pairs.shape[0]) != 0
+    cut = dataclasses.replace(built, pairs=built.pairs[keep], pair_classes=built.pair_classes[keep])
+    with pytest.raises(ValueError, match="every row's diagonal"):
+        sign_pairs(cut)
 
 
 def test_a_wag_s_value_enters_as_its_magnitude(pyramidal: Geometry) -> None:

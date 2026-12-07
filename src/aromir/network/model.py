@@ -22,7 +22,7 @@ from torch import Tensor, nn
 
 from aromir.constants import ANGSTROM_PER_BOHR
 from aromir.network.graph import HINGE_CLASSES
-from aromir.network.pattern import PAIR_CLASSES
+from aromir.network.pattern import PAIR_CLASSES, SIGN_ROW_DIAGONAL_CLASSES
 
 if TYPE_CHECKING:
     from aromir.network.inputs import NetworkInputs
@@ -53,7 +53,11 @@ class Architecture(BaseModel):
     sqm_scale: bool = True
     parity_odd: bool = False
     sign_carrier: bool = False
-    """An off-diagonal ΔF_pq is F_pq times what the head reads, all of it sign-free."""
+    """On a pair holding a sign-convention row, ΔF_pq is F_pq times what the head reads.
+
+    Such a pair's F_pq enters as |F_pq|. A pair of bonds and angles keeps its signed input
+    and a free ΔF_pq: those rows' signs are physical.
+    """
 
     @model_validator(mode="after")
     def _parity_or_pair_features(self) -> Self:
@@ -227,6 +231,26 @@ class Encoder(nn.Module):
         return scalars, vectors
 
 
+def sign_pairs(inputs: NetworkInputs) -> Tensor:
+    """Return which pairs hold a row whose sign is a convention, shape (P,) bool.
+
+    Off-diagonal pairs only; a row's kind is read from the class of its diagonal pair.
+    """
+    p, q = inputs.pairs[:, 0], inputs.pairs[:, 1]
+    diagonal = p == q
+    n_rows = inputs.force_constants.shape[0]
+    if int(diagonal.sum()) != n_rows or torch.unique(p[diagonal]).numel() != n_rows:
+        msg = (
+            f"the pattern must hold every row's diagonal once: {int(diagonal.sum())} "
+            f"diagonals for {n_rows} rows"
+        )
+        raise ValueError(msg)
+    classes = torch.tensor(SIGN_ROW_DIAGONAL_CLASSES, device=p.device)
+    rows = torch.zeros(n_rows, dtype=torch.bool, device=p.device)
+    rows[p[diagonal]] = torch.isin(inputs.pair_classes[diagonal], classes)
+    return ~diagonal & (rows[p] | rows[q])
+
+
 def force_constant_inputs(
     inputs: NetworkInputs, *, parity_odd: bool, sign_carrier: bool = False
 ) -> Tensor:
@@ -234,14 +258,14 @@ def force_constant_inputs(
 
     (F_pq, F_pp, F_qq) in the order the pair is listed. F_pq enters as |F_pq| for a mixed
     pair under the parity-odd factor, its sign carried back onto the output by the odd
-    member's sine, and for every off-diagonal pair under the sign carrier, its sign carried
-    back by F_pq itself (``DeltaHessianNetwork.delta_f``).
+    member's sine, and for every ``sign_pairs`` pair under the sign carrier, its sign
+    carried back by F_pq itself (``DeltaHessianNetwork.delta_f``).
     """
     p, q = inputs.pairs[:, 0], inputs.pairs[:, 1]
     force = inputs.force_constants
     low = torch.stack([force[p, q], force[p, p], force[q, q]], -1)
     if sign_carrier:
-        unsigned = p != q
+        unsigned = sign_pairs(inputs)
     elif parity_odd:
         unsigned = inputs.odd[p] ^ inputs.odd[q]
     else:
@@ -318,7 +342,7 @@ class DeltaHessianNetwork(nn.Module):
             delta = torch.where(mixed, delta * odd_sine, delta)
         if architecture.sign_carrier:
             carrier = force[p, q] / self.force_constant_scale[0]
-            delta = torch.where(p != q, delta * carrier, delta)
+            delta = torch.where(sign_pairs(inputs), delta * carrier, delta)
         if self.low_level_share is not None:
             delta = delta + self.low_level_share[inputs.pair_classes] * force[p, q]
         return delta
