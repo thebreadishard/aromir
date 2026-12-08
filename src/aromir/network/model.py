@@ -231,13 +231,16 @@ class Encoder(nn.Module):
         return scalars, vectors
 
 
-def sign_pairs(inputs: NetworkInputs) -> Tensor:
-    """Return which pairs hold a row whose sign is a convention, shape (P,) bool.
+def sign_rows(inputs: NetworkInputs) -> Tensor:
+    """Return which rows' signs are a convention, shape (K,) bool.
 
-    Off-diagonal pairs only; a row's kind is read from the class of its diagonal pair.
+    A row's kind is read from the class of its diagonal pair.
+
+    Raises:
+        ValueError: The pattern does not hold every row's diagonal exactly once.
     """
-    p, q = inputs.pairs[:, 0], inputs.pairs[:, 1]
-    diagonal = p == q
+    p = inputs.pairs[:, 0]
+    diagonal = p == inputs.pairs[:, 1]
     n_rows = inputs.force_constants.shape[0]
     if int(diagonal.sum()) != n_rows or torch.unique(p[diagonal]).numel() != n_rows:
         msg = (
@@ -248,7 +251,14 @@ def sign_pairs(inputs: NetworkInputs) -> Tensor:
     classes = torch.tensor(SIGN_ROW_DIAGONAL_CLASSES, device=p.device)
     rows = torch.zeros(n_rows, dtype=torch.bool, device=p.device)
     rows[p[diagonal]] = torch.isin(inputs.pair_classes[diagonal], classes)
-    return ~diagonal & (rows[p] | rows[q])
+    return rows
+
+
+def sign_pairs(inputs: NetworkInputs) -> Tensor:
+    """Return which off-diagonal pairs hold a ``sign_rows`` row, shape (P,) bool."""
+    p, q = inputs.pairs[:, 0], inputs.pairs[:, 1]
+    rows = sign_rows(inputs)
+    return (p != q) & (rows[p] | rows[q])
 
 
 def force_constant_inputs(

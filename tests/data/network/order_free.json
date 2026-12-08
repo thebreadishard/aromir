@@ -14,5 +14,7 @@
  "pattern": "f",
  "seed": 1,
  "angle_choice": "canonical",
- "dihedral_encoding": "cos"
+ "dihedral_encoding": "cos",
+ "linear_reference": "lab",
+ "sign_free": false
 }

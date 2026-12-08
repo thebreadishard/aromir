@@ -14,7 +14,7 @@ from aromir.network import convert, inputs, weights
 from aromir.network.model import DeltaHessianNetwork
 
 PINS = Path(__file__).parent / "data" / "network"
-CONFIGURATIONS = ("carried_shape", "order_free", "parity_odd")
+CONFIGURATIONS = ("carried_shape", "order_free", "parity_odd", "carrier")
 RELATIVE_TOLERANCE = 1e-5
 """Single-precision arithmetic in another order of summation; the ports agree to 3e-7."""
 
@@ -39,7 +39,7 @@ def _pins() -> list[tuple[str, Path]]:
 def test_every_configuration_is_pinned() -> None:
     pinned = {configuration for configuration, _ in _pins()}
     assert pinned == set(CONFIGURATIONS)
-    assert len(_pins()) == 16
+    assert len(_pins()) == 20
 
 
 @pytest.mark.parametrize(("configuration", "path"), _pins(), ids=lambda value: Path(value).stem)

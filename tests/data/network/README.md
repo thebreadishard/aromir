@@ -15,9 +15,16 @@ Written by `probes/aromir_network_golden.py` of `thebreadishard/udacity-capstone
   integer inputs (pattern pairs, pair classes, hinge classes, parities) that say where a
   mismatch starts.
 
-The three configurations: `carried_shape` (the carried recipe's switches: pattern f, pair
+The four configurations: `carried_shape` (the carried recipe's switches: pattern f, pair
 features, low-level share, sum pooling), `order_free` (canonical angle choice, cos-encoded
-dihedrals) and `parity_odd` (the parity-odd factor, mean pooling, pattern d).
+dihedrals), `parity_odd` (the parity-odd factor, mean pooling, pattern d) and `carrier`
+(the sign carrier on the retrain's inputs: canonical angle choice, cos-encoded dihedrals,
+the linear reference from the molecule, sign-free pair features).
+
+`carrier` and the record `order_free.json`, which now names all four primitive settings as
+the trainer's records do, were written on 8 December 2026 with torch 2.14.0, geomeTRIC 1.1.1,
+RDKit 2026.9.2 and numpy 2.5.4; the same run gave the other pins' integer inputs exactly and
+their ΔH within 1.0e-6 of the stored files.
 
 ## The pseudo-inverse's fixture
 

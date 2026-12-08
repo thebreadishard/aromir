@@ -20,6 +20,8 @@ from support import random_hessian
 
 N_ATOMS, N_PRIMITIVES = 4, 5
 SIGNS = np.array([1.0, -1.0, 1.0, -1.0, -1.0])
+SIGNED = {"parity_odd": False, "sign_carrier": False}
+"""A head that reads every F_pq signed."""
 WATER = Geometry(
     ("O", "H", "H"),
     np.array([[0.0, 0.0, 0.2214], [0.0, 1.4304, -0.8857], [0.0, -1.4304, -0.8857]]),
@@ -59,6 +61,8 @@ def synthetic(rng: np.random.Generator, *, unsigned: bool) -> invariance.Inputs:
         sines=rng.normal(size=N_PRIMITIVES),
         parity_odd=unsigned,
         low=triple(force, pairs, unsigned=unsigned),
+        sign_carrier=False,
+        sign_rows=np.ones(N_PRIMITIVES, dtype=bool),
     )
 
 
@@ -96,6 +100,8 @@ def presented(
         sines=(signs * molecule.sines)[order],
         parity_odd=unsigned,
         low=triple(force, pairs, unsigned=unsigned),
+        sign_carrier=molecule.sign_carrier,
+        sign_rows=molecule.sign_rows[order],
     )
 
 
@@ -180,6 +186,44 @@ def test_an_even_primitive_whose_row_turns_fails(rng: np.random.Generator) -> No
     )
     other = presented(even, change, np.arange(N_PRIMITIVES), SIGNS, unsigned=True)
     assert invariance.failing(invariance.gaps(even, other, change)) == ["even_rows_turned"]
+
+
+def carrier(molecule: invariance.Inputs, rows: list[bool]) -> invariance.Inputs:
+    """Return ``molecule`` as a sign-carrier head reads it, with ``rows`` its sign rows."""
+    head = {"parity_odd": False, "sign_carrier": True, "sign_rows": np.array(rows)}
+    return invariance.Inputs(**(vars(molecule) | head))
+
+
+@pytest.mark.parametrize(
+    ("rows", "failing"),
+    [([True] * N_PRIMITIVES, []), ([True, False, True, True, True], ["other_rows_turned"])],
+    ids=["every row a sign row", "a turned bond"],
+)
+def test_under_the_sign_carrier_only_a_sign_row_may_turn(
+    rng: np.random.Generator, rows: list[bool], failing: list[str]
+) -> None:
+    molecule, change = synthetic(rng, unsigned=True), a_change(rng)
+    stored = carrier(molecule, rows)
+    turned = presented(stored, change, np.arange(N_PRIMITIVES), SIGNS, unsigned=True)
+    other = carrier(turned, rows)
+    assert invariance.failing(invariance.gaps(stored, other, change)) == failing
+
+
+def test_sign_rows_that_differ_between_presentations_fail(rng: np.random.Generator) -> None:
+    molecule, change = synthetic(rng, unsigned=True), a_change(rng)
+    stored = carrier(molecule, [True] * N_PRIMITIVES)
+    other = carrier(
+        presented(stored, change, np.arange(N_PRIMITIVES), np.ones(N_PRIMITIVES), unsigned=True),
+        [True, True, False, True, True],
+    )
+    assert invariance.failing(invariance.gaps(stored, other, change)) == ["sign_rows"]
+
+
+def test_presentations_read_by_different_heads_are_refused(rng: np.random.Generator) -> None:
+    molecule, change = synthetic(rng, unsigned=True), a_change(rng)
+    other = presented(molecule, change, np.arange(N_PRIMITIVES), SIGNS, unsigned=True)
+    with pytest.raises(ValueError, match="different heads"):
+        invariance.gaps(carrier(molecule, [True] * N_PRIMITIVES), other, change)
 
 
 def test_an_unmatched_primitive_does_not_hide_the_others(rng: np.random.Generator) -> None:
@@ -275,16 +319,14 @@ def test_force_constant_inputs_unsign_only_mixed_pairs() -> None:
 def test_a_parity_odd_head_without_parities_is_refused() -> None:
     built = inputs.build(WATER, random_hessian(3, seed=1), inputs.InputSettings())
     with pytest.raises(ValueError, match="parity=True"):
-        invariance.as_arrays(built, parity_odd=True)
+        invariance.as_arrays(built, parity_odd=True, sign_carrier=False)
 
 
 def test_a_head_without_the_parity_factor_judges_turned_rows_not_parities() -> None:
     hessian, change = random_hessian(3, seed=1), Change("mirror", "mirror image", MIRROR, (0, 1, 2))
     settings = inputs.InputSettings()
-    here = invariance.as_arrays(inputs.build(WATER, hessian, settings), parity_odd=False)
-    there = invariance.as_arrays(
-        inputs.build(*change.apply(WATER, hessian), settings), parity_odd=False
-    )
+    here = invariance.as_arrays(inputs.build(WATER, hessian, settings), **SIGNED)
+    there = invariance.as_arrays(inputs.build(*change.apply(WATER, hessian), settings), **SIGNED)
     found = invariance.gaps(here, there, change)
     assert not {"sines", "odd", "even_rows_turned"} & found.keys()
     assert invariance.failing(found) == []
@@ -294,10 +336,8 @@ def water_gaps(change: Change) -> dict[str, float]:
     """Return water's input gaps under ``change``, built on a random Hessian."""
     hessian = random_hessian(3, seed=1)
     settings = inputs.InputSettings(parity=True)
-    here = invariance.as_arrays(inputs.build(WATER, hessian, settings), parity_odd=False)
-    there = invariance.as_arrays(
-        inputs.build(*change.apply(WATER, hessian), settings), parity_odd=False
-    )
+    here = invariance.as_arrays(inputs.build(WATER, hessian, settings), **SIGNED)
+    there = invariance.as_arrays(inputs.build(*change.apply(WATER, hessian), settings), **SIGNED)
     return invariance.gaps(here, there, change)
 
 

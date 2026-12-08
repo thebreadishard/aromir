@@ -118,21 +118,23 @@ class Gate:
     def __init__(self, loaded: release.Release) -> None:
         """Hold ``loaded`` to the gate; refuse seeds that build or read their inputs apart."""
         settings = {recipe.inputs for recipe in loaded.recipes}
-        if any(network.architecture.sign_carrier for network in loaded.networks):
-            msg = "a sign-carrier head: the gate judges turned rows by parity and does not know it"
-            raise SystemExit(msg)
-        flags = {network.architecture.parity_odd for network in loaded.networks}
-        if len(settings) != 1 or len(flags) != 1:
+        heads = {
+            (network.architecture.parity_odd, network.architecture.sign_carrier)
+            for network in loaded.networks
+        }
+        if len(settings) != 1 or len(heads) != 1:
             msg = "the release's seeds build or read their inputs in more than one way"
             raise SystemExit(msg)
         self.loaded = loaded
         self.settings = settings.pop()
-        self.parity_odd = flags.pop()
+        self.parity_odd, self.sign_carrier = heads.pop()
 
     def inputs(self, geometry: Geometry, hessian: FloatArray) -> invariance.Inputs:
         """Return the inputs, built as the release's networks read them."""
         built = inputs.build(geometry, hessian, self.settings)
-        return invariance.as_arrays(built, parity_odd=self.parity_odd)
+        return invariance.as_arrays(
+            built, parity_odd=self.parity_odd, sign_carrier=self.sign_carrier
+        )
 
     def corrected(self, molecule: Molecule, change: Change | None) -> release.Corrections:
         """Return the networks' corrections of the molecule as ``change`` presents it."""

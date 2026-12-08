@@ -15,11 +15,13 @@ classes and features, the low-level force constants of each pair in the order th
 reads them (``model.force_constant_inputs``) and the pooling; the atom inputs must move with
 the presentation. For a network with the parity-odd factor the parities and sines are
 judged too, and an even primitive, which has no sine to carry a sign, may not turn its
-row. A network without that factor sees a turned row only through its signed inputs, F_pq
-and the pair features; where both are zero, as a symmetry can make them, the inputs pass
-and the bands judge. That is no gap for the mirror image of a planar molecule, whose
-bands are the same whatever the head answers on those pairs. The inputs are compared over
-the primitives matched on both sides, so one missing primitive does not hide the others.
+row. Under the sign carrier a sign row (``model.sign_rows``) may turn, since its pairs take
+F_pq's sign, and any other row may not; which rows are sign rows is judged too. A network
+with neither sees a turned row only through its signed inputs, F_pq and the pair features;
+where both are zero, as a symmetry can make them, the inputs pass and the bands judge.
+That is no gap for the mirror image of a planar molecule, whose bands are the same
+whatever the head answers on those pairs. The inputs are compared over the primitives
+matched on both sides, so one missing primitive does not hide the others.
 """
 
 from __future__ import annotations
@@ -29,7 +31,7 @@ from typing import TYPE_CHECKING, Final
 
 import numpy as np
 
-from aromir.network.model import force_constant_inputs
+from aromir.network.model import force_constant_inputs, sign_rows
 
 if TYPE_CHECKING:
     from numpy.typing import NDArray
@@ -58,6 +60,7 @@ COUNTED: Final = (
     "pairs_one_side",
     "pairs_listed_twice",
     "even_rows_turned",
+    "other_rows_turned",
 )
 """Judged as counts: any one fails the presentation."""
 
@@ -68,8 +71,11 @@ class Inputs:
 
     Attributes:
         low: (P, 3) what ``model.force_constant_inputs`` gives the head.
-        parity_odd: Whether the head has the parity-odd factor; it decides what a turned
-            row breaks.
+        parity_odd: Whether the head has the parity-odd factor; with ``sign_carrier`` it
+            decides what a turned row breaks.
+        sign_carrier: Whether the head has the sign carrier.
+        sign_rows: (K,) the rows whose sign is a convention, read under the sign carrier
+            only (all false otherwise).
         Every other attribute is the ``NetworkInputs`` field of the same name.
     """
 
@@ -87,9 +93,11 @@ class Inputs:
     sines: FloatArray
     low: FloatArray
     parity_odd: bool
+    sign_carrier: bool
+    sign_rows: NDArray[np.bool_]
 
 
-def as_arrays(built: NetworkInputs, *, parity_odd: bool) -> Inputs:
+def as_arrays(built: NetworkInputs, *, parity_odd: bool, sign_carrier: bool) -> Inputs:
     """Return a molecule's inputs as arrays.
 
     Raises:
@@ -115,8 +123,16 @@ def as_arrays(built: NetworkInputs, *, parity_odd: bool) -> Inputs:
         pool=floats(built.pool),
         odd=np.asarray(built.odd, dtype=bool),
         sines=floats(built.sines),
-        low=floats(force_constant_inputs(built, parity_odd=parity_odd).detach()),
+        low=floats(
+            force_constant_inputs(built, parity_odd=parity_odd, sign_carrier=sign_carrier).detach()
+        ),
         parity_odd=parity_odd,
+        sign_carrier=sign_carrier,
+        sign_rows=(
+            np.asarray(sign_rows(built), dtype=bool)
+            if sign_carrier
+            else np.zeros(built.wilson_b.shape[0], dtype=bool)
+        ),
     )
 
 
@@ -214,22 +230,33 @@ def primitive_gaps(stored: Inputs, presented: Inputs, change: Change) -> dict[st
             ),
             "pool": gap(stored.pool[mine][:, list(change.order)], presented.pool[theirs]),
         }
-        | parity_gaps(stored, presented, match)
+        | turn_gaps(stored, presented, match)
         | pair_gaps(stored, presented, match)
     )
 
 
-def parity_gaps(stored: Inputs, presented: Inputs, match: Match) -> dict[str, float]:
-    """Return the parities' and sines' gaps and the even rows turned, for a parity-odd head.
+def turn_gaps(stored: Inputs, presented: Inputs, match: Match) -> dict[str, float]:
+    """Return whether every turned row is one the head carries back onto its output.
+
+    Under the sign carrier: the rows turned that are no sign rows, and the sign rows' gap.
+    Under the parity-odd factor: the even rows turned, and the parities' and sines' gaps.
+    Neither: nothing, a turned row shows in the signed inputs.
 
     Raises:
         ValueError: The two presentations were read by different heads.
     """
-    if stored.parity_odd != presented.parity_odd:
-        msg = "one presentation was read with the parity-odd factor and the other without"
+    if (stored.parity_odd, stored.sign_carrier) != (presented.parity_odd, presented.sign_carrier):
+        msg = "the two presentations were read by different heads"
         raise ValueError(msg)
     mine = np.flatnonzero(match.index >= 0)
     theirs, sign = match.index[mine], match.sign[mine]
+    if stored.sign_carrier:
+        return {
+            "other_rows_turned": float(((sign < 0) & ~stored.sign_rows[mine]).sum()),
+            "sign_rows": gap(
+                stored.sign_rows[mine].astype(float), presented.sign_rows[theirs].astype(float)
+            ),
+        }
     if not stored.parity_odd:
         return {}
     return {
