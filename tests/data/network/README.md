@@ -24,7 +24,7 @@ the linear reference from the molecule, sign-free pair features).
 `carrier` and the record `order_free.json`, which now names all four primitive settings as
 the trainer's records do, were written on 8 December 2026 with torch 2.14.0, geomeTRIC 1.1.1,
 RDKit 2026.9.2 and numpy 2.5.4; the same run gave the other pins' integer inputs exactly and
-their ΔH within 1.0e-6 of the stored files.
+their ΔH within 1.0e-6 of the stored files (largest difference over largest element).
 
 ## The pseudo-inverse's fixture
 

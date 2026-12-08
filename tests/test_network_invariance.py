@@ -62,7 +62,7 @@ def synthetic(rng: np.random.Generator, *, unsigned: bool) -> invariance.Inputs:
         parity_odd=unsigned,
         low=triple(force, pairs, unsigned=unsigned),
         sign_carrier=False,
-        sign_rows=np.ones(N_PRIMITIVES, dtype=bool),
+        sign_rows=np.zeros(N_PRIMITIVES, dtype=bool),
     )
 
 
