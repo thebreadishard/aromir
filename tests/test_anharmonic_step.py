@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import sys
+from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
@@ -12,12 +13,15 @@ import pytest
 from pydantic import ValidationError
 
 import anharmonic_fakes as fakes
+from aromir import vibrations
 from aromir.anharmonic import field, model, qff, step
 from aromir.dft import Resources
 from aromir.errors import RefusedError
 from aromir.molecule import Geometry
 
 if TYPE_CHECKING:
+    import subprocess
+
     from aromir.molecule import FloatArray
 
 stand_ins = pytest.mark.skipif(sys.platform == "win32", reason="the stand-ins are shell scripts")
@@ -74,6 +78,11 @@ def test_a_run_prints_its_steps_and_takes_up_its_saved_parts(
     assert outcome.omega_cm is not None
     work = folder / step.FOLDER
     assert len(list((work / field.HESSIANS_FOLDER).glob("*.json"))) == 13
+    assert (work / field.DISPLACEMENTS_FILE).is_file()
+    assert not list(work.rglob("*.tmp"))
+    molecule = _molecule()
+    spectrum = vibrations.vibrational_modes(molecule.corrected_hessian, molecule.geometry)
+    assert step.steps_for(outcome, spectrum.wavenumbers) == list(outcome.bands)
     written = json.loads((folder / step.RECORD_FILE).read_text(encoding="utf-8"))
     assert written["summary"] == json.loads(json.dumps(outcome.summary))
     assert len(written["modes"]) == len(written["bands"]) == 6
@@ -84,6 +93,7 @@ def test_a_run_prints_its_steps_and_takes_up_its_saved_parts(
     assert run["threads_each"] == 2
     assert run["quartic_route_disagreement_max_cm"] < 1.0
     assert fakes.DXTB_VERSION in run["dxtb"]
+    assert run["hessians_saved_before_this_run"] == 0
     # Taken up again, the run computes nothing: both stand-ins would fail if they ran.
     log = (work / "dxtb.log").read_text(encoding="utf-8")
     monkeypatch.setenv(fakes.FAIL_VARIABLE, "xtb,dxtb")
@@ -91,6 +101,17 @@ def test_a_run_prints_its_steps_and_takes_up_its_saved_parts(
     assert (work / "dxtb.log").read_text(encoding="utf-8") == log
     assert again.bands == outcome.bands
     assert {**again.summary, "field": None} == {**outcome.summary, "field": None}
+    assert again.summary["field"]["hessians_saved_before_this_run"] == 13
+    # Saved parts of other programs' versions stop the run rather than mixing two fields.
+    other_xtb = replace(prepared, tools=replace(prepared.tools, xtb_version="xtb version 9.9"))
+    with pytest.raises(field.FieldError, match=r"was found by .* not by xtb version 9\.9"):
+        _run(other_xtb, _molecule(), folder)
+    other_dxtb = replace(prepared, tools=replace(prepared.tools, dxtb_version="dxtb 9.9, torch"))
+    with pytest.raises(field.FieldError, match=r"was made by dxtb 0\.4\.0"):
+        _run(other_dxtb, _molecule(), folder)
+    # Displacements around another reference are not taken up.
+    with pytest.raises(field.FieldError, match="around another reference geometry"):
+        field.fixed_geometries(work, fakes.FORMALDEHYDE_BOHR + 0.01, dict)
     # A saved minimum is another start's: the run stops rather than mixing two runs.
     moved = Geometry(fakes.SYMBOLS, fakes.FORMALDEHYDE_BOHR + 0.01)
     with pytest.raises(field.FieldError, match="minimum of another start geometry"):
@@ -143,8 +164,14 @@ def test_without_the_programs_the_step_is_refused_naming_the_switch(
 def test_a_program_that_does_not_answer_is_refused(
     programs: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv(field.XTB_VARIABLE, "/bin/false")
+    silent = programs / "silent"
+    silent.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+    silent.chmod(0o755)
+    monkeypatch.setenv(field.XTB_VARIABLE, str(silent))
     with pytest.raises(RefusedError, match="did not say an xtb version"):
+        step.prepare(step.Settings(), Resources())
+    monkeypatch.setenv(field.XTB_VARIABLE, str(programs / "nowhere"))
+    with pytest.raises(RefusedError, match=r"nowhere cannot be run.*--no-anharmonic"):
         step.prepare(step.Settings(), Resources())
     monkeypatch.setenv(fakes.FAIL_VARIABLE, "dxtb")
     monkeypatch.setenv(field.XTB_VARIABLE, str(programs / "xtb"))
@@ -286,3 +313,22 @@ def test_the_statement_names_the_unlicensed_step_and_every_bar() -> None:
     assert "for 28 of 30 bands; for 1 of them the step's error is not measured" in note
     assert step.NU_ERROR in note
     assert step.LICENCE_SCOPE in note
+
+
+class _Worker:
+    """A stand-in for a worker process: the exit codes poll() gives, one per call."""
+
+    def __init__(self, *codes: int | None) -> None:
+        self.codes = list(codes)
+
+    def poll(self) -> int | None:
+        return self.codes.pop(0) if len(self.codes) > 1 else self.codes[0]
+
+
+def test_the_first_failed_worker_ends_the_wait(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(field, "_POLL_S", 0.0)
+    slow, failed = _Worker(None, None, None, 0), _Worker(None, 1)
+    workers = cast("list[subprocess.Popen[bytes]]", [slow, failed])
+    assert field._until_done_or_failed(workers) == [None, 1]  # noqa: SLF001  the wait itself
+    done = cast("list[subprocess.Popen[bytes]]", [_Worker(None, 0), _Worker(0)])
+    assert field._until_done_or_failed(done) == [0, 0]  # noqa: SLF001

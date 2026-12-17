@@ -63,13 +63,16 @@ NU_ERROR: Final = (
 )
 
 
+MAX_PROCESSES: Final = 64
+
+
 class Settings(BaseModel):
     """Whether a run takes the anharmonic step, and the processes its force field uses."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     enabled: bool = True
-    processes: int = Field(default=2, ge=1, le=64)
+    processes: int = Field(default=2, ge=1, le=MAX_PROCESSES)
     """dxtb worker processes; the run's threads are shared out over them."""
 
 
@@ -182,13 +185,19 @@ def _force_field(
 ) -> tuple[qff.Field, vpt2.Label]:
     symbols = modes.symbols
     tools = prepared.tools
-    minimum = field.minimum(tools, symbols, modes.coords_bohr, folder, log)
+    count, threads = prepared.processes
+    minimum = field.minimum(tools, symbols, modes.coords_bohr, folder, count * threads, log)
     (reference,) = field.hessians(
         tools, symbols, {qff.REFERENCE_NAME: minimum}, folder, prepared.processes
     )
     try:
-        analysis = qff.harmonic(reference.hessian, symbols, minimum)
-        displaced = qff.displaced_geometries(analysis, minimum)
+        displaced = field.fixed_geometries(
+            folder,
+            minimum,
+            lambda: qff.displaced_geometries(
+                qff.harmonic(reference.hessian, symbols, minimum), minimum
+            ),
+        )
         displaced_records = field.hessians(tools, symbols, displaced, folder, prepared.processes)
         built = qff.from_records(displaced_records, symbols)
         return built, vpt2.gvpt2(built, symbols)
@@ -221,11 +230,13 @@ def _counts(bands: list[model.BandStep]) -> dict[str, Any]:
 
 
 def _field_record(
-    built: qff.Field, label: vpt2.Label, prepared: Prepared, seconds: float
+    built: qff.Field, label: vpt2.Label, prepared: Prepared, seconds: float, saved_before: int
 ) -> dict[str, Any]:
+    # time and memory are this run's: a resumed run computed only what was not saved
     return {
         "seconds": round(seconds, 1),
         "peak_memory_mb_of_a_program": field.children_peak_mb(),
+        "hessians_saved_before_this_run": saved_before,
         "processes": prepared.processes[0],
         "threads_each": prepared.processes[1],
         "xtb": prepared.tools.xtb_version,
@@ -244,11 +255,13 @@ def run(prepared: Prepared, molecule: Molecule, folder: Path, log: TextIO) -> Ou
     """Return the step's outcome for one molecule, its records kept under ``folder``.
 
     Raises:
-        FieldError: The xtb binary or dxtb failed, or a saved step is another run's.
+        FieldError: The xtb binary or dxtb failed, or a saved step is another run's: another
+            start geometry, another reference, or another version of xtb or dxtb.
     """
     started = time.monotonic()
     work = folder / FOLDER
     work.mkdir(exist_ok=True)
+    saved_before = field.saved_hessians(work)
     try:
         modes = _b3lyp_modes(molecule, prepared.artefact)
         built, label = _force_field(prepared, modes, work, log)
@@ -272,7 +285,7 @@ def run(prepared: Prepared, molecule: Molecule, folder: Path, log: TextIO) -> Ou
         "bands": _counts(bands),
         "seen": prepared.artefact.seen(molecule.smiles),
         "composition": prepared.artefact.composition(molecule.geometry.symbols),
-        "field": _field_record(built, label, prepared, time.monotonic() - started),
+        "field": _field_record(built, label, prepared, time.monotonic() - started, saved_before),
     }
     records.write_json(
         folder / RECORD_FILE,

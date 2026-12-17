@@ -384,7 +384,11 @@ def _limits(release: Release) -> list[str]:
             f"- **The level is {level_name(evaluation.higher_level)}.** The errors above are "
             "against that level, not against experiment."
         ),
-        "- **Positions are harmonic.** No anharmonic shift is applied.",
+        (
+            "- **The network's positions are harmonic.** `aromir spectrum` adds an anharmonic "
+            "shift where its anharmonic step applies; that step carries its own bars, no "
+            "licence, and is not in the errors above."
+        ),
         (
             "- **Neutral, closed-shell, aromatic molecules only**, of the elements "
             f"{', '.join(training.elements)}. aromir refuses anything else before computing."

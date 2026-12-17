@@ -21,6 +21,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Final, TextIO
@@ -33,6 +34,8 @@ from aromir.constants import ANGSTROM_PER_BOHR
 from aromir.errors import AromirError
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from aromir.molecule import FloatArray
 
 XTB_VARIABLE: Final = "AROMIR_XTB"
@@ -40,11 +43,13 @@ DXTB_VARIABLE: Final = "AROMIR_DXTB_PYTHON"
 XTB_ACCURACY: Final = "0.01"
 """xtb's --acc: the SCC and integral accuracy of the optimisation."""
 MINIMUM_FILE: Final = "xtb_minimum.json"
+DISPLACEMENTS_FILE: Final = "displacements.json"
 HESSIANS_FOLDER: Final = "hessians"
 JOB_FILE: Final = "job.json"
 SAME_GEOMETRY_BOHR: Final = 1e-9
 """A saved Hessian belongs to a geometry when no coordinate differs by more than this."""
 _TIMEOUT_S: Final = 120
+_POLL_S: Final = 1.0
 
 
 class FieldError(AromirError):
@@ -61,10 +66,25 @@ class Tools:
     dxtb_version: str
 
 
+def _run(
+    command: list[str],
+    *,
+    timeout: float | None = None,
+    cwd: Path | None = None,
+    env: dict[str, str] | None = None,
+) -> subprocess.CompletedProcess[str]:
+    """Run a program the user named; one that cannot start or does not answer is a FieldError."""
+    try:
+        return subprocess.run(  # noqa: S603  a program the user named
+            command, capture_output=True, text=True, check=False, timeout=timeout, cwd=cwd, env=env
+        )
+    except (OSError, subprocess.TimeoutExpired) as error:
+        msg = f"{command[0]} cannot be run: {error}"
+        raise FieldError(msg) from error
+
+
 def _version_of_xtb(xtb: Path) -> str:
-    done = subprocess.run(  # noqa: S603  a program the user named
-        [str(xtb), "--version"], capture_output=True, text=True, timeout=_TIMEOUT_S, check=False
-    )
+    done = _run([str(xtb), "--version"], timeout=_TIMEOUT_S)
     line = next((x for x in done.stdout.splitlines() if "xtb version" in x), "")
     if done.returncode != 0 or not line:
         msg = f"{xtb} --version did not say an xtb version (exit {done.returncode})"
@@ -73,13 +93,7 @@ def _version_of_xtb(xtb: Path) -> str:
 
 
 def _version_of_dxtb(python: Path) -> str:
-    done = subprocess.run(  # noqa: S603  a program the user named
-        [str(python), "-I", dxtb_worker.__file__, "check"],
-        capture_output=True,
-        text=True,
-        timeout=_TIMEOUT_S,
-        check=False,
-    )
+    done = _run([str(python), "-I", dxtb_worker.__file__, "check"], timeout=_TIMEOUT_S)
     if done.returncode != 0:
         msg = f"{python} cannot run dxtb: {(done.stderr or done.stdout).strip()[-300:]}"
         raise FieldError(msg)
@@ -139,19 +153,22 @@ def _read_xyz(path: Path, symbols: tuple[str, ...]) -> FloatArray:
     return angstrom / ANGSTROM_PER_BOHR
 
 
-def _optimise(tools: Tools, symbols: tuple[str, ...], start: FloatArray, log: TextIO) -> FloatArray:
+def _optimise(
+    tools: Tools, symbols: tuple[str, ...], start: FloatArray, threads: int, log: TextIO
+) -> FloatArray:
     """Return the GFN2-xTB minimum from a start geometry (bohr, N × 3)."""
     with tempfile.TemporaryDirectory(prefix="aromir_xtb_") as work:
         folder = Path(work)
         _write_xyz(folder / "in.xyz", symbols, start)
-        environment = {**os.environ, "OMP_STACKSIZE": os.environ.get("OMP_STACKSIZE", "1G")}
-        done = subprocess.run(  # noqa: S603  a program the user named
+        environment = {
+            **os.environ,
+            "OMP_STACKSIZE": os.environ.get("OMP_STACKSIZE", "1G"),
+            "OMP_NUM_THREADS": str(threads),
+        }
+        done = _run(
             [str(tools.xtb), "in.xyz", "--gfn", "2", "--acc", XTB_ACCURACY, "--opt", "extreme"],
             cwd=folder,
-            capture_output=True,
-            text=True,
             env=environment,
-            check=False,
         )
         log.write(done.stdout[-4000:])
         if done.returncode != 0 or "normal termination of xtb" not in done.stdout + done.stderr:
@@ -163,36 +180,98 @@ def _optimise(tools: Tools, symbols: tuple[str, ...], start: FloatArray, log: Te
         return _read_xyz(folder / "xtbopt.xyz", symbols)
 
 
-def _saved_minimum(folder: Path, start: FloatArray) -> FloatArray | None:
+def _same_geometry(kept: FloatArray, geometry: FloatArray) -> bool:
+    return bool(
+        kept.shape == geometry.shape and np.abs(kept - geometry).max() <= SAME_GEOMETRY_BOHR
+    )
+
+
+def _saved_minimum(folder: Path, start: FloatArray, xtb_version: str) -> FloatArray | None:
     path = folder / MINIMUM_FILE
     if not path.is_file():
         return None
     saved = json.loads(path.read_text(encoding="utf-8"))
-    if np.abs(np.asarray(saved["from_bohr"]) - start).max() > SAME_GEOMETRY_BOHR:
+    if not _same_geometry(np.asarray(saved["from_bohr"], dtype=float), start):
         msg = f"{path} is the xtb minimum of another start geometry"
+        raise FieldError(msg)
+    if (saved["xtb"], saved["accuracy"]) != (xtb_version, XTB_ACCURACY):
+        msg = (
+            f"{path} was found by {saved['xtb']} at --acc {saved['accuracy']}, not by "
+            f"{xtb_version} at --acc {XTB_ACCURACY}"
+        )
         raise FieldError(msg)
     return np.asarray(saved["minimum_bohr"], dtype=float)
 
 
 def minimum(
-    tools: Tools, symbols: tuple[str, ...], start: FloatArray, folder: Path, log: TextIO
+    tools: Tools,
+    symbols: tuple[str, ...],
+    start: FloatArray,
+    folder: Path,
+    threads: int,
+    log: TextIO,
 ) -> FloatArray:
     """Return the GFN2-xTB minimum from the B3LYP one, computed once and kept in ``folder``."""
-    saved = _saved_minimum(folder, start)
+    saved = _saved_minimum(folder, start, tools.xtb_version)
     if saved is not None:
         return saved
-    found = _optimise(tools, symbols, start, log)
+    found = _optimise(tools, symbols, start, threads, log)
     records.write_json(
-        folder / MINIMUM_FILE, {"from_bohr": start.tolist(), "minimum_bohr": found.tolist()}
+        folder / MINIMUM_FILE,
+        {
+            "from_bohr": start.tolist(),
+            "minimum_bohr": found.tolist(),
+            "xtb": tools.xtb_version,
+            "accuracy": XTB_ACCURACY,
+        },
     )
     return found
 
 
-def _saved(path: Path, geometry: FloatArray) -> qff.HessianRecord:
+def fixed_geometries(
+    folder: Path, reference: FloatArray, make: Callable[[], dict[str, FloatArray]]
+) -> dict[str, FloatArray]:
+    """Return the displaced geometries, made once and then read back from ``folder``.
+
+    Made anew on a resumed run, the modes inside a degenerate pair would be whatever basis
+    the eigensolver returns there this time, and every Hessian along them another geometry's.
+    """
+    path = folder / DISPLACEMENTS_FILE
+    if path.is_file():
+        saved = json.loads(path.read_text(encoding="utf-8"))
+        if not _same_geometry(np.asarray(saved["reference_bohr"], dtype=float), reference):
+            msg = f"{path} holds the displacements around another reference geometry"
+            raise FieldError(msg)
+        return {name: np.asarray(x, dtype=float) for name, x in saved["geometries"].items()}
+    made = make()
+    records.write_json(
+        path,
+        {
+            "reference_bohr": reference.tolist(),
+            "geometries": {name: np.asarray(x).tolist() for name, x in made.items()},
+        },
+    )
+    return made
+
+
+def saved_hessians(folder: Path) -> int:
+    """Return how many Hessians ``folder`` holds already."""
+    return len(list((folder / HESSIANS_FOLDER).glob("*.json")))
+
+
+def _saved(path: Path, geometry: FloatArray, dxtb_version: str) -> qff.HessianRecord:
     stored = json.loads(path.read_text(encoding="utf-8"))
     kept = np.asarray(stored["geometry"], dtype=float)
-    if kept.shape != geometry.shape or np.abs(kept - geometry).max() > SAME_GEOMETRY_BOHR:
+    if not _same_geometry(kept, geometry):
         msg = f"{path} holds the Hessian of another geometry"
+        raise FieldError(msg)
+    if stored["method"] != dxtb_worker.METHOD or not dxtb_version.startswith(
+        f"dxtb {stored['dxtb']},"
+    ):
+        msg = (
+            f"{path} was made by dxtb {stored['dxtb']} ({stored['method']}), not by "
+            f"{dxtb_version} ({dxtb_worker.METHOD})"
+        )
         raise FieldError(msg)
     n = geometry.size
     return qff.HessianRecord(
@@ -212,7 +291,8 @@ def hessians(
     ``processes`` is (worker processes, threads each). The records come sorted by name.
 
     Raises:
-        FieldError: A worker failed, or a saved Hessian is another geometry's.
+        FieldError: A worker failed, or a saved Hessian is another geometry's or another
+            program's.
     """
     out = folder / HESSIANS_FOLDER
     out.mkdir(parents=True, exist_ok=True)
@@ -224,7 +304,7 @@ def hessians(
             job, {"symbols": list(symbols), "geometries": {n: flat[n].tolist() for n in todo}}
         )
         _run_workers(tools, job, out, processes, folder / "dxtb.log")
-    return [_saved(out / f"{name}.json", flat[name]) for name in sorted(flat)]
+    return [_saved(out / f"{name}.json", flat[name], tools.dxtb_version) for name in sorted(flat)]
 
 
 def _run_workers(
@@ -232,26 +312,41 @@ def _run_workers(
 ) -> None:
     count, threads = processes
     environment = {**os.environ, "OMP_NUM_THREADS": str(threads), "PYTHONUNBUFFERED": "1"}
+    running: list[subprocess.Popen[bytes]] = []
     with log_file.open("a", encoding="utf-8") as log:
-        running = [
-            subprocess.Popen(  # noqa: S603  a program the user named
-                [
-                    str(tools.dxtb_python),
-                    "-I",
-                    dxtb_worker.__file__,
-                    "hessians",
-                    str(job),
-                    str(out),
-                    str(shard),
-                    str(count),
-                ],
-                stdout=log,
-                stderr=subprocess.STDOUT,
-                env=environment,
-            )
-            for shard in range(count)
-        ]
-        codes = [process.wait() for process in running]
-    if any(codes):
-        msg = f"a dxtb worker failed (exit codes {codes}); its output is in {log_file}"
+        try:
+            for shard in range(count):
+                command = [str(tools.dxtb_python), "-I", dxtb_worker.__file__, "hessians"]
+                running.append(
+                    subprocess.Popen(  # noqa: S603  a program the user named
+                        [*command, str(job), str(out), str(shard), str(count)],
+                        stdout=log,
+                        stderr=subprocess.STDOUT,
+                        env=environment,
+                    )
+                )
+            codes = _until_done_or_failed(running)
+        except OSError as error:
+            msg = f"{tools.dxtb_python} cannot be run: {error}"
+            raise FieldError(msg) from error
+        finally:
+            # a worker left running would go on writing into a folder nobody reads
+            for process in running:
+                if process.poll() is None:
+                    process.terminate()
+                    process.wait()
+    if any(code != 0 for code in codes):
+        msg = (
+            f"a dxtb worker failed (exit codes {codes}; None: stopped when another failed); "
+            f"its output is in {log_file}"
+        )
         raise FieldError(msg)
+
+
+def _until_done_or_failed(running: list[subprocess.Popen[bytes]]) -> list[int | None]:
+    """Return the workers' exit codes once all have ended or one has failed."""
+    while True:
+        codes = [process.poll() for process in running]
+        if all(code is not None for code in codes) or any(code for code in codes):
+            return codes
+        time.sleep(_POLL_S)

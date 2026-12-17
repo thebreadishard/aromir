@@ -71,7 +71,8 @@ def hessian(symbols: list[str], geometry: np.ndarray) -> np.ndarray:
 
 
 def _write(path: Path, record: dict[str, Any]) -> None:
-    temporary = path.with_name(path.name + ".tmp")
+    # a name of this process's own: a worker of a stopped run may still be writing
+    temporary = path.with_name(f"{path.name}.{os.getpid()}.tmp")
     temporary.write_text(json.dumps(record), encoding="utf-8")
     os.replace(temporary, path)  # noqa: PTH105  the atomic move
 

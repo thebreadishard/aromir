@@ -95,7 +95,7 @@ def _parser() -> argparse.ArgumentParser:
         )
     spectrum.add_argument(
         "--anharmonic-processes",
-        type=int,
+        type=_process_count,
         default=anharmonic_step.Settings().processes,
         help="dxtb processes for the anharmonic step's force field; the threads are shared "
         "out over them",
@@ -176,6 +176,14 @@ def _spectrum(arguments: argparse.Namespace, molecule: pipeline.MoleculeInput) -
     return EXIT_DONE
 
 
+def _process_count(text: str) -> int:
+    """Read --anharmonic-processes: a whole number the step's settings allow."""
+    if not text.isdigit() or not 1 <= int(text) <= anharmonic_step.MAX_PROCESSES:
+        msg = f"a whole number from 1 to {anharmonic_step.MAX_PROCESSES}, not {text!r}"
+        raise argparse.ArgumentTypeError(msg)
+    return int(text)
+
+
 def _check(arguments: argparse.Namespace, molecule: pipeline.MoleculeInput) -> None:
     loaded = _release(arguments)
     admitted, start = pipeline.admit_for_spectrum(
@@ -199,7 +207,9 @@ def _check(arguments: argparse.Namespace, molecule: pipeline.MoleculeInput) -> N
             else [
                 (
                     f"the anharmonic step will run: {prepared.tools.xtb_version}; "
-                    f"{prepared.tools.dxtb_version}"
+                    f"{prepared.tools.dxtb_version}; spectrum shares its --threads over "
+                    f"{prepared.processes[0]} dxtb processes (--anharmonic-processes), so it "
+                    f"needs at least {prepared.processes[0]}"
                 )
             ]
         ),

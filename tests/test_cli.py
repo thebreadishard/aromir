@@ -286,5 +286,18 @@ def test_check_names_the_programs_the_step_will_run(
     assert cli.main(["check", "c1ccccc1"]) == cli.EXIT_DONE
     assert capsys.readouterr().out == (
         "admitted: c1ccccc1 (C6H6, 12 atoms)\n"
-        "note: the anharmonic step will run: xtb version 6.7.1; dxtb 0.4.0\n"
+        "note: the anharmonic step will run: xtb version 6.7.1; dxtb 0.4.0; spectrum shares "
+        "its --threads over 1 dxtb processes (--anharmonic-processes), so it needs at least 1\n"
+    )
+
+
+@pytest.mark.parametrize("given", ["0", "65", "two"])
+def test_a_process_count_out_of_range_is_refused_under_its_flag(
+    given: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with pytest.raises(SystemExit) as stopped:
+        cli.main(["spectrum", "c1ccccc1", "--out", "x", "--anharmonic-processes", given])
+    assert stopped.value.code == 2
+    assert f"argument --anharmonic-processes: a whole number from 1 to 64, not {given!r}" in (
+        capsys.readouterr().err
     )

@@ -20,8 +20,10 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   the harmonic positions ω. The certificate's table gains the position, the harmonic ω and
   Δ_anh with its bar; `certificate.json` gains `positions` and `anharmonic`.
 - `--no-anharmonic` (check, spectrum) and `--anharmonic-processes` (spectrum). The step is
-  on by default; without xtb and dxtb (`AROMIR_XTB`, `AROMIR_DXTB_PYTHON`) a spectrum is
-  refused before any computation. `aromir check` names the programs when the step will run.
+  on by default; without xtb and dxtb (`AROMIR_XTB`, `AROMIR_DXTB_PYTHON`) `aromir check`
+  and `aromir spectrum` refuse before any computation. `aromir check` names the programs
+  when the step will run. The model card says the network's positions are harmonic and
+  that `aromir spectrum` adds the step.
 - `src/aromir/anharmonic/_fermi_solver.py`: pyVPT2's polyad solver (BSD-3-Clause, upstream
   commit 1ccd185), vendored until pyVPT2 is released with it.
 - The `canonical_spatial` angle choice (`aromir.network.primitives`): atoms the bond graph

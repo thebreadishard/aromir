@@ -328,11 +328,15 @@ $ export AROMIR_DXTB_PYTHON="$(conda run -n dxtb which python)"
 $ aromir check "c1ccccc1"     # names both programs' versions when the step will run
 ```
 
-Without them `aromir spectrum` refuses before any computation and names
-`--no-anharmonic`, which prints harmonic positions instead. `--anharmonic-processes`
-(default 2) sets how many Hessians are computed at once; the threads are shared among
-them. The step's Hessians are saved in the result folder, so a stopped run takes up
-where it was. A molecule the step cannot serve (an element outside the anharmonic
+dxtb's Python is started isolated (`python -I`), so a dxtb it finds only through
+`PYTHONPATH` or a `--user` installation is not found: install dxtb into that Python's own
+environment. Without the programs `aromir check` and `aromir spectrum` refuse before any
+computation and name `--no-anharmonic`, which prints harmonic positions instead.
+`--anharmonic-processes` (default 2) sets how many Hessians are computed at once; the
+threads are shared among them, and xtb's optimisation uses them all. The step's minimum,
+displacements and Hessians are saved in the result folder, so a stopped run takes up where
+it was; a saved part from another start geometry or another version of xtb or dxtb stops
+the run instead of being mixed in. A molecule the step cannot serve (an element outside the anharmonic
 model's training molecules, an imaginary xtb mode, a force field whose two routes disagree)
 keeps its harmonic positions, and the certificate says why.
 

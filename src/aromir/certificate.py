@@ -540,8 +540,12 @@ def _statement(
     rows: list[Band],
     molecule: dict[str, Any],
     spread: own_spread.OwnSpread,
-    positions: str,
+    anharmonic: anharmonic_step.Outcome,
 ) -> str:
+    positions = anharmonic_step.exception_sentence(anharmonic.summary, len(rows))
+    stepped = anharmonic.summary["status"] == anharmonic_step.APPLIED and bool(
+        anharmonic.summary["bands"]["stepped"]
+    )
     evaluation = release.evaluation
     line = evaluation.licence_line_cm
     within = [family for family in families.FAMILIES if evaluation.licensed(family)]
@@ -580,17 +584,27 @@ def _statement(
         "molecule turned, mirrored or listed in another atom order), and a band of a C–H "
         "family moves carbon-bound "
         f"hydrogens. {_own_spread_text(spread, line)}{flat}{thin}{beyond}"
-        f"Coupled cluster: {evaluation.coupled_cluster}. {_not_experiment(evaluation)}"
+        f"Coupled cluster: {evaluation.coupled_cluster}. "
+        f"{_not_experiment(evaluation, stepped=stepped)}"
     )
 
 
-def _not_experiment(evaluation: Evaluation) -> str:
+def _not_experiment(evaluation: Evaluation, *, stepped: bool) -> str:
     """Say what the errors are against, and what to compare a measured spectrum with."""
-    return (
+    against = (
         f"The errors are against {level_name(evaluation.higher_level)}, not against "
-        "experiment: a corrected position estimates that level's harmonic position, which for "
-        "nearly all modes lies above the measured band, so compare a measured spectrum with "
-        "the scaled B3LYP positions, printed beside each band as the baseline."
+        "experiment: a corrected harmonic position ω estimates that level's harmonic position, "
+        "which for nearly all modes lies above the measured band"
+    )
+    if not stepped:
+        return (
+            f"{against}, so compare a measured spectrum with the scaled B3LYP positions, "
+            "printed beside each band as the baseline."
+        )
+    return (
+        f"{against}; the anharmonic position ν adds an estimate of that difference, "
+        "with the step's own bar and no licence. The scaled B3LYP positions, printed beside "
+        "each band, are the conventional estimate to compare it with."
     )
 
 
@@ -667,9 +681,8 @@ def build(
     )
     corrected = vibrations.vibrational_modes(low.hessian + corrections.mean, geometry)
     rows = with_anharmonic(rows, corrected.wavenumbers, anharmonic)
-    positions = anharmonic_step.exception_sentence(anharmonic.summary, len(rows))
     return {
-        "statement": _statement(admitted, release, rows, molecule, spread, positions),
+        "statement": _statement(admitted, release, rows, molecule, spread, anharmonic),
         "molecule": molecule,
         "own_spread": spread.record(),
         "network": {
