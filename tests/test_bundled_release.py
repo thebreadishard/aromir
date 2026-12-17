@@ -12,6 +12,7 @@ import pytest
 from rdkit import Chem
 
 from aromir import admission, card, certificate, cli, geometry, lowlevel, release, response
+from aromir.anharmonic import step as anharmonic_step
 from aromir.errors import RefusedError
 from aromir.molecule import Geometry
 
@@ -240,7 +241,9 @@ def test_a_certificate_names_the_bundled_release_and_its_weights() -> None:
     )
     admitted = admission.admit(admission.read("c1ccccc1"))
     corrections = loaded.corrections(benzene, low.hessian)
-    record = certificate.build(admitted, benzene, low, corrections, loaded)
+    record = certificate.build(
+        admitted, benzene, low, corrections, loaded, anharmonic=anharmonic_step.OFF
+    )
     assert loaded.shipped is not None
     assert record["network"]["tensor_sha256"] == loaded.shipped.seed_sha256
     assert record["network"]["release"] == "aromir/releases/v1.8"

@@ -9,9 +9,9 @@ and a certificate that says how far each band can be trusted.
 > quantum chemistry). The full chain has been run by hand with network v1.3 on benzene,
 > benzonitrile, a methoxypicoline and 3-vinylfuran (16 November 2026; the records are
 > in `probes/results_m1` of thebreadishard/udacity-capstone-plan). The trained
-> weights of network v1.8 ship inside the package. Positions are harmonic: the
-> anharmonic step is not in this version; see
-> [What works today](#what-works-today) and the [roadmap](#roadmap).
+> weights of network v1.8 ship inside the package. Positions are anharmonic where
+> the anharmonic step applies, and that step is carried without a licence; see
+> [the anharmonic step's programs](#the-anharmonic-steps-programs).
 
 ## The idea
 
@@ -37,7 +37,8 @@ SMILES or xyz
 ωB97X/6-31G* would give, not at a measured spectrum, and every error aromir prints is
 against that calculation. Measured bands lie, for nearly all modes, below harmonic ones,
 by most for the CH stretches (the scaled baseline's factors say as much: 0.960 above
-2500 cm⁻¹, 0.979 below 1111 cm⁻¹), and aromir does not yet add that anharmonic shift. The scaled B3LYP position
+2500 cm⁻¹, 0.979 below 1111 cm⁻¹). aromir adds that shift with its anharmonic step,
+whose error is measured but carries no licence: the licence is on ω. The scaled B3LYP position
 printed beside each band is the conventional estimate of a measured position, and is
 there as the baseline; band heights are computed on the corrected modes with B3LYP's
 dipole derivatives, which are not corrected, and carry no error bar. The errors are
@@ -58,7 +59,8 @@ of 50 of them). A molecule outside that domain is refused with the reasons, not 
 so is an isotope label, a SMILES with anything after it, and, for `aromir spectrum`, a
 molecule smaller or larger than the training molecules unless
 `--outside-training-sizes` asks for it. `aromir check` runs every gate `aromir spectrum`
-sets before its quantum chemistry, the release's included, and computes nothing else. The command's exit code is 0 for a result, 2
+sets before its quantum chemistry, the release's and the anharmonic step's programs
+included (`--no-anharmonic` without them), and computes nothing else. The command's exit code is 0 for a result, 2
 for a refusal, 1 for a failure, and 3 for a corrected spectrum that was written but
 holds an imaginary band (a band named a flat coordinate, see below, is no band position
 and does not count there). A failure is one line; with `AROMIR_TRACEBACK=1` in the
@@ -72,7 +74,7 @@ three scale factors of Bauschlicher et al. 2018 for B3LYP/6-31G*). That
 scaled spectrum is the baseline the certificate prints beside every corrected band.
 
 ```console
-$ aromir check "c1ccc2ccccc2c1"
+$ aromir check "c1ccc2ccccc2c1" --no-anharmonic
 admitted: c1ccc2ccccc2c1 (C10H8, 18 atoms)
 
 $ aromir baseline "c1ccccc1" --out results/benzene --threads 4
@@ -308,6 +310,36 @@ depend on both, so a newer series of either is allowed only after the pins in
 coordinates atom by atom; they are no proof for a molecule that is not among them. The
 versions are what pip chose in CI on 16 November 2026, not pins; each CI job lists its own.
 
+### The anharmonic step's programs
+
+`aromir spectrum` prints each band at ν = ω + Δ_anh: the corrected harmonic position plus
+an anharmonic shift learned from a GFN2-xTB force field (the model x2*). The force field
+needs two programs that are not aromir's dependencies and that pip does not install:
+[xtb](https://github.com/grimme-lab/xtb) 6.7.1, which finds the GFN2-xTB minimum, and
+[dxtb](https://github.com/grimme-lab/dxtb) 0.4.0, which computes the Hessians there and
+at ±0.10 reduced displacements along every mode. dxtb runs in its own Python, so its torch
+and numpy need not be aromir's:
+
+```console
+$ conda create -n xtb -c conda-forge xtb=6.7.1
+$ conda create -n dxtb -c conda-forge python=3.12 && conda run -n dxtb pip install dxtb==0.4.0
+$ export AROMIR_XTB="$(conda run -n xtb which xtb)"           # or xtb on the path
+$ export AROMIR_DXTB_PYTHON="$(conda run -n dxtb which python)"
+$ aromir check "c1ccccc1"     # names both programs' versions when the step will run
+```
+
+dxtb's Python is started isolated (`python -I`), so a dxtb it finds only through
+`PYTHONPATH` or a `--user` installation is not found: install dxtb into that Python's own
+environment. Without the programs `aromir check` and `aromir spectrum` refuse before any
+computation and name `--no-anharmonic`, which prints harmonic positions instead.
+`--anharmonic-processes` (default 2) sets how many Hessians are computed at once; the
+threads are shared among them, and xtb's optimisation uses them all. The step's minimum,
+displacements and Hessians are saved in the result folder, so a stopped run takes up where
+it was; a saved part from another start geometry or another version of xtb or dxtb stops
+the run instead of being mixed in. A molecule the step cannot serve (an element outside the anharmonic
+model's training molecules, an imaginary xtb mode, a force field whose two routes disagree)
+keeps its harmonic positions, and the certificate says why.
+
 ## Develop
 
 ```console
@@ -325,8 +357,7 @@ $ ruff check . && ruff format --check . && mypy
 
 | version | what it adds |
 |---|---|
-| 0.1 (this version) | the network's trained weights as a release, and its model card; positions are harmonic, and the certificate says so |
-| 0.2 | anharmonic band positions as an optional extra: a learned shift per band from a GFN2-xTB force field, with its measured error |
+| 0.1 (this version) | the network's trained weights as a release, and its model card; anharmonic band positions, a learned shift per band from a GFN2-xTB force field with its measured error, carried without a licence |
 | 1.0 | an answer that does not depend on the atom order, the training code, releases on PyPI and conda-forge |
 
 Open, not scheduled: the weights on the Hugging Face Hub as well, with a revision-pinned

@@ -101,7 +101,8 @@ def test_out_naming_a_file_is_refused(
 ) -> None:
     out = tmp_path / "a_file"
     out.write_text("x", encoding="utf-8")
-    code, error = _main([command, "c1ccccc1", "--out", str(out)], capsys)
+    harmonic = ["--no-anharmonic"] if command == "spectrum" else []
+    code, error = _main([command, "c1ccccc1", "--out", str(out), *harmonic], capsys)
     assert code == cli.EXIT_REFUSED
     assert error == f"refused:\n  {out} is a file: --out names a folder\n"
 
@@ -111,6 +112,7 @@ def test_a_molecule_outside_the_training_sizes_needs_the_flag(
 ) -> None:
     folder = write_release(tmp_path / "release")
     asked = ["spectrum", "c1ccoc1", "--out", str(tmp_path / "furan"), "--release", str(folder)]
+    asked.append("--no-anharmonic")
     code, error = _main(asked, capsys)
     assert code == cli.EXIT_REFUSED
     assert error == (
@@ -134,7 +136,12 @@ def _spectrum_with(
     notes: tuple[str, ...], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> list[str]:
     def run(_request: pipeline.Request, _loaded: str) -> dict[str, Any]:
-        return {"bands": [{"licensed": not note, "licence_note": note} for note in notes]}
+        return {
+            "bands": [
+                {"licensed": not note, "licence_note": note, "anharmonic_shift_cm": None}
+                for note in notes
+            ]
+        }
 
     monkeypatch.setattr(release, "load", lambda _folder: "the release")
     monkeypatch.setattr(pipeline, "run_spectrum", run)

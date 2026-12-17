@@ -126,7 +126,7 @@ files = ["src", "tests", "scripts"]
 mypy_path = "tests"
 
 [[tool.mypy.overrides]]
-module = ["geometric.*", "pyscf.*", "rdkit.*", "scipy.*"]
+module = ["dxtb.*", "geometric.*", "pyscf.*", "rdkit.*", "scipy.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
@@ -141,6 +141,9 @@ filterwarnings = [
     "ignore:unclosed file:ResourceWarning",
     # pyscf's macOS wheels are built without OpenMP and say so when threads are set
     "ignore:OpenMP is not available:UserWarning",
+    # torch looks for a Metal GPU at its first backward pass; macOS CI's virtual machines
+    # have none that it can use, and the stand-in dxtb's autograd runs on the CPU anyway
+    "ignore:Skipping device Apple Paravirtual device:UserWarning",
 ]
 markers = [
     "quantum: runs a quantum-chemistry calculation (seconds on water; deselect with -m 'not quantum')",

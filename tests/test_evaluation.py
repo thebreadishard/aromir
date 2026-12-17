@@ -20,6 +20,7 @@ from aromir import (
     response,
 )
 from aromir import vibrations as vib
+from aromir.anharmonic import step as anharmonic_step
 from aromir.errors import RefusedError
 
 from support import random_hessian, write_release
@@ -190,7 +191,14 @@ def test_release_v13_is_licensed_on_what_it_delivers() -> None:
     admitted = admission.admit(admission.read("c1ccccc1"))
     hessian = _stable_hessian(start, seed=3)
     low = certificate_low_level(hessian)
-    record = certificate.build(admitted, start, low, bundled.corrections(start, hessian), bundled)
+    record = certificate.build(
+        admitted,
+        start,
+        low,
+        bundled.corrections(start, hessian),
+        bundled,
+        anharmonic=anharmonic_step.OFF,
+    )
     assert record["accuracy"]["licensed_families"] == list(families.FAMILIES)
     plain = (
         "'other' is within the licence line on test set (a) at 2.78 cm⁻¹, on 8 molecules: "

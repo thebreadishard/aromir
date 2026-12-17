@@ -25,6 +25,7 @@ import rdkit
 
 from aromir import admission, card, certificate, lowlevel, own_spread, release, response
 from aromir import vibrations as vib
+from aromir.anharmonic import step as anharmonic_step
 from aromir.constants import WAVENUMBERS_PER_HARTREE
 
 from support import as_computed, random_hessian, uniform_spread, unmoved
@@ -112,7 +113,9 @@ def _record(name: str) -> dict[str, Any]:
     smiles, molecule, hessian = _molecule(name)
     admitted = admission.admit(admission.read(smiles))
     corrections = _v14().corrections(molecule, hessian)
-    return certificate.build(admitted, molecule, _low(hessian), corrections, _v14())
+    return certificate.build(
+        admitted, molecule, _low(hessian), corrections, _v14(), anharmonic=anharmonic_step.OFF
+    )
 
 
 def _bands(name: str, spread: own_spread.OwnSpread | None = None) -> list[certificate.Band]:
@@ -337,7 +340,9 @@ def test_a_check_that_cannot_run_licenses_no_band_and_says_why() -> None:
         _ = found.largest
     admitted = admission.admit(admission.read(smiles))
     corrections = _v14().corrections(molecule, hessian)
-    record = certificate.build(admitted, molecule, _low(hessian), corrections, _v14())
+    record = certificate.build(
+        admitted, molecule, _low(hessian), corrections, _v14(), anharmonic=anharmonic_step.OFF
+    )
     assert {band["licence_note"] for band in record["bands"]} == {certificate.UNCHECKED}
     assert all(band["own_spread_cm"] is None for band in record["bands"])
     assert (

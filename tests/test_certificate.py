@@ -14,6 +14,8 @@ from rdkit import rdBase
 
 from aromir import admission, certificate, families, geometry, lowlevel, release, response, spectrum
 from aromir import vibrations as vib
+from aromir.anharmonic import model
+from aromir.anharmonic import step as anharmonic_step
 
 from support import TRAINING, random_hessian, unmoved, write_release
 
@@ -298,7 +300,9 @@ def test_the_certificate_says_what_reading_the_input_changed(
 ) -> None:
     admitted = admission.admit(admission.read("[cH:1]1ccccc1"))
     corrections = loaded.corrections(benzene, low.hessian)
-    record = certificate.build(admitted, benzene, low, corrections, loaded)
+    record = certificate.build(
+        admitted, benzene, low, corrections, loaded, anharmonic=anharmonic_step.OFF
+    )
     assert record["molecule"]["input_changes"] == [admission.ATOM_MAPS_CLEARED]
     text = certificate.to_markdown(record)
     assert text.startswith("# Certificate: c1ccccc1\n")
@@ -311,7 +315,9 @@ def test_the_record_and_its_text(
 ) -> None:
     admitted = admission.admit(admission.read("c1ccccc1"))
     corrections = loaded.corrections(benzene, low.hessian)
-    record = certificate.build(admitted, benzene, low, corrections, loaded)
+    record = certificate.build(
+        admitted, benzene, low, corrections, loaded, anharmonic=anharmonic_step.OFF
+    )
     assert record["molecule"]["inside_training_sizes"] is True
     assert record["molecule"]["training_atoms"] == [10, 30]
     assert record["network"] == {
@@ -338,9 +344,9 @@ def test_the_record_and_its_text(
     ) in record["statement"]
     assert record["statement"].endswith(
         "The errors are against ωB97X/6-31G*, not against experiment: a "
-        "corrected position estimates that level's harmonic position, which for nearly all "
-        "modes lies above the measured band, so compare a measured spectrum with the scaled "
-        "B3LYP positions, printed beside each band as the baseline."
+        "corrected harmonic position ω estimates that level's harmonic position, which for "
+        "nearly all modes lies above the measured band, so compare a measured spectrum with "
+        "the scaled B3LYP positions, printed beside each band as the baseline."
     )
     assert "Not in that error" not in record["statement"]
     assert "harmonic" in record["positions"]
@@ -369,7 +375,7 @@ def test_the_record_and_its_text(
     assert f") | {wag_on_b:.2f} (" in text
     assert "(the DFT proxy" in record["statement"]
     assert text.count("(the DFT proxy") == 1
-    band_rows = [line for line in text.split("\n") if line.count("|") == 10 and "–" in line]
+    band_rows = [line for line in text.split("\n") if line.count("|") == 12 and "–" in line]
     assert len(band_rows) == N_BANDS
     error_cells = [line.split("|")[-3].strip() for line in band_rows]
     assert all(re.fullmatch(r"\d+\.\d\d / \d+\.\d\d", cell) for cell in error_cells)
@@ -382,7 +388,9 @@ def test_a_molecule_outside_the_training_sizes_is_marked(
     narrow = replace(loaded, training=small_training)
     admitted = admission.admit(admission.read("c1ccccc1"))
     corrections = narrow.corrections(benzene, low.hessian)
-    record = certificate.build(admitted, benzene, low, corrections, narrow)
+    record = certificate.build(
+        admitted, benzene, low, corrections, narrow, anharmonic=anharmonic_step.OFF
+    )
     assert record["molecule"]["inside_training_sizes"] is False
     assert "20–30 atoms: OUTSIDE: no band is licensed" in certificate.to_markdown(record)
     assert not any(band["licensed"] for band in record["bands"])
@@ -400,7 +408,12 @@ def test_a_molecule_outside_the_training_chemistry_is_printed_and_not_licensed(
     narrow = replace(loaded, training=furans)
     admitted = admission.admit(admission.read("c1ccccc1"))
     record = certificate.build(
-        admitted, benzene, low, narrow.corrections(benzene, low.hessian), narrow
+        admitted,
+        benzene,
+        low,
+        narrow.corrections(benzene, low.hessian),
+        narrow,
+        anharmonic=anharmonic_step.OFF,
     )
     caveat = "an aromatic ring of 6 atoms, a size no training molecule has (theirs: 5)"
     assert record["molecule"]["outside_training_chemistry"] == [caveat]
@@ -417,7 +430,9 @@ def test_a_molecule_inside_the_training_chemistry_has_no_such_caveat(
     low: lowlevel.LowLevel, benzene: Geometry, loaded: release.Release
 ) -> None:
     admitted = admission.admit(admission.read("c1ccccc1"))
-    record = certificate.build(admitted, benzene, low, _no_correction(), loaded)
+    record = certificate.build(
+        admitted, benzene, low, _no_correction(), loaded, anharmonic=anharmonic_step.OFF
+    )
     assert record["molecule"]["outside_training_chemistry"] == []
     assert certificate.OUTSIDE_CHEMISTRY not in {band["licence_note"] for band in record["bands"]}
     assert "Outside the training chemistry" not in certificate.to_markdown(record)
@@ -432,7 +447,9 @@ def test_an_imaginary_corrected_band_is_a_warning(
     direction = softest * weights_
     unstable = -2.0 * np.outer(direction, direction)
     corrections = release.Corrections(unstable, (unstable, unstable))
-    record = certificate.build(admitted, benzene, low, corrections, loaded)
+    record = certificate.build(
+        admitted, benzene, low, corrections, loaded, anharmonic=anharmonic_step.OFF
+    )
     assert record["bands"][0]["wavenumber_cm"] < 0
     assert record["bands"][0]["licensed"] is False
     assert record["bands"][0]["licence_note"] == "imaginary position"
@@ -473,3 +490,94 @@ def test_the_printed_position_lies_inside_its_range(
     )
     for row in rows:
         assert row.seed_range_cm[0] <= row.wavenumber_cm <= row.seed_range_cm[1]
+
+
+def _stepped(omega: np.ndarray, *, below: int | None = None) -> anharmonic_step.Outcome:
+    """Return an applied outcome: even bands (below ``below``) stepped by −10 cm⁻¹, others not.
+
+    ``below=0`` steps none: applied, with every band withheld.
+    """
+    withheld = [k % 2 == 1 or (below is not None and k >= below) for k in range(len(omega))]
+    steps = tuple(
+        model.BandStep(
+            mode=k,
+            overlap=1.0,
+            delta_anh_cm=None if no else -10.0,
+            reason=model.UNMEASURED if no else None,
+            bar_cm=None if no else 3.37,
+            error_not_measured=False,
+            set_wise=k == 2,
+        )
+        for k, no in enumerate(withheld)
+    )
+    n_odd = sum(1 for s in steps if s.delta_anh_cm is None)
+    summary = {
+        "status": anharmonic_step.APPLIED,
+        "reason": None,
+        "model": model.MODEL,
+        "artefact": model.load().record(),
+        "bands": {
+            "stepped": len(omega) - n_odd,
+            "error_not_measured": 0,
+            "no_step": {model.UNMEASURED: n_odd},
+        },
+    }
+    return anharmonic_step.Outcome(summary, steps, tuple(float(w) for w in omega))
+
+
+def test_an_anharmonic_step_prints_its_positions_and_names_its_exception_first(
+    benzene: Geometry, low: lowlevel.LowLevel, loaded: release.Release
+) -> None:
+    admitted = admission.admit(admission.read("c1ccccc1"))
+    corrections = loaded.corrections(benzene, low.hessian)
+    omega = vib.vibrational_modes(low.hessian + corrections.mean, benzene).wavenumbers
+    outcome = _stepped(omega)
+    record = certificate.build(admitted, benzene, low, corrections, loaded, anharmonic=outcome)
+    assert record["anharmonic"] == outcome.summary
+    statement = record["statement"]
+    assert statement.startswith("c1ccccc1: the infrared spectrum of ΔH network")
+    exception = statement.index("Its positions are anharmonic where the anharmonic step applies")
+    assert exception < statement.index("bands are licensed")
+    assert "carried without a licence" in statement
+    stepped, plain = record["bands"][0], record["bands"][1]
+    assert stepped["position_cm"] == round(stepped["wavenumber_cm"] - 10.0, 1)
+    assert stepped["anharmonic_shift_cm"] == -10.0
+    assert stepped["anharmonic_bar_cm"] == 3.37
+    assert plain["position_cm"] == plain["wavenumber_cm"]
+    assert plain["anharmonic_note"].startswith("harmonic: ")
+    assert "ν = ω + Δ_anh" in record["positions"]
+    assert statement.endswith(
+        "the anharmonic position ν adds an estimate of that difference, with the step's own "
+        "bar and no licence. The scaled B3LYP positions, printed beside each band, are the "
+        "conventional estimate to compare it with."
+    )
+    text = certificate.to_markdown(record)
+    assert f"| {stepped['position_cm']} | {stepped['wavenumber_cm']} | -10.0 ± 3.37 |" in text
+    set_wise = record["bands"][2]
+    assert f"| {set_wise['position_cm']} | {set_wise['wavenumber_cm']} | -10.0 ± 3.37 |" in text
+    rows = [line for line in text.splitlines() if line.startswith(f"| {stepped['position_cm']} |")]
+    assert [row.count("|") for row in rows] == [12]
+    assert f"| {plain['position_cm']} | {plain['wavenumber_cm']} | harmonic: " in text
+    assert json.loads(json.dumps(record)) == record
+    with pytest.raises(ValueError, match="not this spectrum's"):
+        certificate.build(
+            admitted, benzene, low, corrections, loaded, anharmonic=_stepped(omega + 1.0)
+        )
+
+
+def test_an_applied_step_that_withheld_every_band_prints_harmonic_positions(
+    benzene: Geometry, low: lowlevel.LowLevel, loaded: release.Release
+) -> None:
+    admitted = admission.admit(admission.read("c1ccccc1"))
+    corrections = loaded.corrections(benzene, low.hessian)
+    omega = vib.vibrational_modes(low.hessian + corrections.mean, benzene).wavenumbers
+    record = certificate.build(
+        admitted, benzene, low, corrections, loaded, anharmonic=_stepped(omega, below=1)
+    )
+    n = len(omega)
+    assert f"ν = ω + Δ_anh for 1 of {n} bands" in record["statement"]
+    record = certificate.build(
+        admitted, benzene, low, corrections, loaded, anharmonic=_stepped(omega, below=0)
+    )
+    assert all(band["position_cm"] == band["wavenumber_cm"] for band in record["bands"])
+    assert record["statement"].endswith("printed beside each band as the baseline.")

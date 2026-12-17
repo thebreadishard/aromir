@@ -7,6 +7,7 @@ import tokenize
 import zlib
 from collections import Counter
 from dataclasses import replace
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, TextIO
 
 import numpy as np
@@ -28,6 +29,8 @@ from aromir import (
     spectrum,
     vibrations,
 )
+from aromir.anharmonic import field, model
+from aromir.anharmonic import step as anharmonic_step
 from aromir.constants import WAVENUMBERS_PER_HARTREE
 from aromir.dft import Resources
 from aromir.errors import (
@@ -42,7 +45,6 @@ from support import BENZENE_XYZ, ZWITTERION, bond_force_field, proton_moved, wri
 
 if TYPE_CHECKING:
     from collections.abc import Callable
-    from pathlib import Path
 
     from aromir.molecule import FloatArray
 
@@ -95,8 +97,15 @@ def synthetic_chemistry(monkeypatch: pytest.MonkeyPatch) -> Counter[str]:
     return calls
 
 
+# Tests that are not about the anharmonic step ask for harmonic positions: neither xtb nor
+# dxtb is installed where they run.
+HARMONIC = anharmonic_step.Settings(enabled=False)
+
+
 def _benzene(out: Path) -> pipeline.Request:
-    return pipeline.Request(molecule=pipeline.MoleculeInput(smiles="c1ccccc1"), out=out)
+    return pipeline.Request(
+        molecule=pipeline.MoleculeInput(smiles="c1ccccc1"), out=out, anharmonic=HARMONIC
+    )
 
 
 def test_a_molecule_is_a_smiles_or_an_xyz_never_both_or_neither(tmp_path: Path) -> None:
@@ -392,7 +401,9 @@ def test_a_spectrum_run_writes_the_correction_and_the_certificate(tmp_path: Path
 def test_an_element_the_network_never_trained_on_is_refused(tmp_path: Path) -> None:
     loaded = release.load(write_release(tmp_path / "release"))
     request = pipeline.Request(
-        molecule=pipeline.MoleculeInput(smiles="Clc1ccccc1"), out=tmp_path / "x"
+        molecule=pipeline.MoleculeInput(smiles="Clc1ccccc1"),
+        out=tmp_path / "x",
+        anharmonic=HARMONIC,
     )
     with pytest.raises(RefusedError, match=r"Cl outside the network's training set \(C, H, N, O\)"):
         pipeline.run_spectrum(request, loaded)
@@ -468,6 +479,7 @@ def test_the_network_runs_on_the_threads_the_request_allows(
         molecule=pipeline.MoleculeInput(smiles="c1ccccc1"),
         out=tmp_path / "benzene",
         resources=Resources(threads=3),
+        anharmonic=HARMONIC,
     )
     pipeline.run_spectrum(request, loaded)
     assert asked == [3]
@@ -1266,3 +1278,68 @@ def test_an_optimisation_that_moved_a_proton_is_refused_before_the_hessian(
     with pytest.raises(AnotherMoleculeError):
         pipeline.run_baseline(request)
     assert synthetic_chemistry["low level"] == 0
+
+
+def _prepared_step(monkeypatch: pytest.MonkeyPatch) -> list[anharmonic_step.Molecule]:
+    """Make the step ready without its programs; return the molecules it is run on."""
+    taken: list[anharmonic_step.Molecule] = []
+
+    def prepare(
+        settings: anharmonic_step.Settings, _resources: Resources
+    ) -> anharmonic_step.Prepared | None:
+        tools = field.Tools(Path("xtb"), Path("python"), "xtb version 6.7.1", "dxtb 0.4.0")
+        return anharmonic_step.Prepared(tools, model.load(), (1, 1)) if settings.enabled else None
+
+    def run(
+        _prepared: anharmonic_step.Prepared,
+        molecule: anharmonic_step.Molecule,
+        _folder: Path,
+        log: TextIO,
+    ) -> anharmonic_step.Outcome:
+        taken.append(molecule)
+        log.write("the step, stood in for\n")
+        return anharmonic_step.not_applied("stood in for by the test")
+
+    monkeypatch.setattr(anharmonic_step, "prepare", prepare)
+    monkeypatch.setattr(anharmonic_step, "run", run)
+    return taken
+
+
+@pytest.mark.usefixtures("synthetic_chemistry")
+def test_a_spectrum_takes_the_anharmonic_step_on_the_molecule_the_networks_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    taken = _prepared_step(monkeypatch)
+    loaded = release.load(write_release(tmp_path / "release"))
+    request = pipeline.Request(
+        molecule=pipeline.MoleculeInput(smiles="c1ccccc1"), out=tmp_path / "benzene"
+    )
+    record = pipeline.run_spectrum(request, loaded)
+    (molecule,) = taken
+    assert molecule.smiles == "c1ccccc1"
+    with np.load(tmp_path / "benzene" / "correction.npz") as arrays:
+        np.testing.assert_allclose(
+            molecule.corrected_hessian - molecule.low_hessian, arrays["mean"], atol=1e-12
+        )
+    assert record["anharmonic"]["reason"] == "stood in for by the test"
+    assert "the anharmonic step was not applied — stood in for by the test" in record["positions"]
+    log = (tmp_path / "benzene" / pipeline.ANHARMONIC_LOG).read_text(encoding="utf-8")
+    assert log == "the step, stood in for\n"
+
+
+@pytest.mark.usefixtures("synthetic_chemistry")
+def test_a_run_started_harmonic_is_not_taken_up_with_the_step(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def stop(*_arguments: object) -> None:
+        raise repair.GridResponseMemoryError
+
+    monkeypatch.setattr(repair, "repair", stop)
+    loaded = release.load(write_release(tmp_path / "release"))
+    folder = tmp_path / "benzene"
+    with pytest.raises(repair.GridResponseMemoryError):
+        pipeline.run_spectrum(_benzene(folder), loaded)
+    _prepared_step(monkeypatch)
+    with_step = pipeline.Request(molecule=pipeline.MoleculeInput(smiles="c1ccccc1"), out=folder)
+    with pytest.raises(RefusedError, match="it differs in anharmonic"):
+        pipeline.run_spectrum(with_step, loaded)

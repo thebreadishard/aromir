@@ -13,6 +13,7 @@ from pydantic import ValidationError
 
 from aromir import admission, card, certificate, families, geometry, lowlevel, release, response
 from aromir import vibrations as vib
+from aromir.anharmonic import step as anharmonic_step
 from aromir.errors import RefusedError
 from aromir.network import graph
 from aromir.network.inputs import InputSettings
@@ -97,7 +98,9 @@ def _record(smiles: str, hessian_of: str, loaded: release.Release) -> dict[str, 
     admitted = admission.admit(admission.read(smiles))
     zero = np.zeros_like(hessian)
     corrections = release.Corrections(zero, tuple(zero for _ in loaded.networks))
-    return certificate.build(admitted, start, _low(hessian), corrections, loaded)
+    return certificate.build(
+        admitted, start, _low(hessian), corrections, loaded, anharmonic=anharmonic_step.OFF
+    )
 
 
 def _modes_on(start: Geometry, shares: dict[int, float]) -> vib.Modes:

@@ -7,6 +7,25 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- The anharmonic step (`aromir.anharmonic`): each band is printed at ν = ω + Δ_anh, the
+  corrected harmonic position plus an anharmonic shift. The shift comes from a GFN2-xTB
+  quartic force field (the xtb program's minimum, dxtb's Hessians by central differences of
+  its forces at ±0.10 reduced displacements), GVPT2 with Fermi polyads, and the learned
+  model x2*, carried to the corrected modes one to one or, for modes that mix, set to set.
+  It is the training project's module 08 step 6, ported: on module 08's own Hessians of
+  benzene and benzonitrile every mode's step and every printed band agree to 1e-6 cm⁻¹.
+  The step is carried without a licence, with the training project's bars (CH stretch
+  9.15 cm⁻¹, pooled over 39 molecules; ring in-plane 3.37, CH out-of-plane 8.38, other
+  3.84), and the certificate says so in its own sentence before the licence, which stays on
+  the harmonic positions ω. The certificate's table gains the position, the harmonic ω and
+  Δ_anh with its bar; `certificate.json` gains `positions` and `anharmonic`.
+- `--no-anharmonic` (check, spectrum) and `--anharmonic-processes` (spectrum). The step is
+  on by default; without xtb and dxtb (`AROMIR_XTB`, `AROMIR_DXTB_PYTHON`) `aromir check`
+  and `aromir spectrum` refuse before any computation. `aromir check` names the programs
+  when the step will run. The model card says the network's positions are harmonic and
+  that `aromir spectrum` adds the step.
+- `src/aromir/anharmonic/_fermi_solver.py`: pyVPT2's polyad solver (BSD-3-Clause, upstream
+  commit 1ccd185), vendored until pyVPT2 is released with it.
 - The `canonical_spatial` angle choice (`aromir.network.primitives`): atoms the bond graph
   cannot tell apart are told apart by their distances to the others, refined until no class
   splits, so a molecule's internal coordinates do not depend on how its atoms are listed,

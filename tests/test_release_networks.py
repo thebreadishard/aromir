@@ -12,6 +12,7 @@ import pytest
 from rdkit import Chem
 
 from aromir import admission, card, certificate, evaluation, geometry, lowlevel, release, response
+from aromir.anharmonic import step as anharmonic_step
 from aromir.errors import RefusedError
 from aromir.network import weights
 
@@ -411,7 +412,9 @@ def test_the_certificate_of_release_networks_names_both(
     low = _low(benzene_geometry)
     admitted = admission.admit(admission.read("c1ccccc1"))
     corrections = pair.corrections(benzene_geometry, low.hessian)
-    record = certificate.build(admitted, benzene_geometry, low, corrections, pair)
+    record = certificate.build(
+        admitted, benzene_geometry, low, corrections, pair, anharmonic=anharmonic_step.OFF
+    )
     level = pair.evaluation.higher_level
     assert f"towards {level}. {release.made_by(pair)} " in record["statement"]
     assert record["network"]["kind"] == "release"

@@ -13,6 +13,7 @@ from pydantic import ValidationError
 
 import aromir
 from aromir import card, certificate, domain, evaluation, pipeline, records, release
+from aromir.anharmonic import step as anharmonic_step
 from aromir.dft import Resources
 from aromir.errors import AromirError, RefusedError
 
@@ -51,6 +52,11 @@ def _parser() -> argparse.ArgumentParser:
         help="compute a molecule smaller or larger than the network's training molecules, "
         "although none of its bands can be licensed",
     )
+    gates.add_argument(
+        "--no-anharmonic",
+        action="store_true",
+        help="print the harmonic positions: no anharmonic step, so neither xtb nor dxtb is needed",
+    )
     commands.add_parser(
         "check",
         parents=[molecule, gates],
@@ -87,6 +93,13 @@ def _parser() -> argparse.ArgumentParser:
             help="what pyscf plans its arrays for: a target of the quantum chemistry, not a "
             "cap the operating system enforces",
         )
+    spectrum.add_argument(
+        "--anharmonic-processes",
+        type=_process_count,
+        default=anharmonic_step.Settings().processes,
+        help="dxtb processes for the anharmonic step's force field; the threads are shared "
+        "out over them",
+    )
     evaluate = commands.add_parser(
         "evaluate",
         help="measure a release on test-set molecules with stored Hessians: the error of what "
@@ -137,12 +150,16 @@ def _spectrum(arguments: argparse.Namespace, molecule: pipeline.MoleculeInput) -
         out=arguments.out,
         resources=Resources(threads=arguments.threads, max_memory_mb=arguments.max_memory_mb),
         outside_training_sizes=arguments.outside_training_sizes,
+        anharmonic=anharmonic_step.Settings(
+            enabled=not arguments.no_anharmonic, processes=arguments.anharmonic_processes
+        ),
     )
     record = pipeline.run_spectrum(request, _release(arguments))
     n_licensed = sum(band["licensed"] for band in record["bands"])
+    n_stepped = sum(band["anharmonic_shift_cm"] is not None for band in record["bands"])
     summary = (
-        f"{len(record['bands'])} bands, {n_licensed} of them licensed; "
-        f"certificate in {request.out / pipeline.CERTIFICATE_TEXT_FILE}"
+        f"{len(record['bands'])} bands, {n_licensed} of them licensed, {n_stepped} at "
+        f"anharmonic positions; certificate in {request.out / pipeline.CERTIFICATE_TEXT_FILE}"
     )
     n_flat = sum(band["licence_note"] == certificate.FLAT_COORDINATE for band in record["bands"])
     if n_flat:
@@ -159,12 +176,25 @@ def _spectrum(arguments: argparse.Namespace, molecule: pipeline.MoleculeInput) -
     return EXIT_DONE
 
 
+def _process_count(text: str) -> int:
+    """Read --anharmonic-processes: a whole number the step's settings allow."""
+    if not (text.isascii() and text.isdigit()) or not (
+        1 <= int(text) <= anharmonic_step.MAX_PROCESSES
+    ):
+        msg = f"a whole number from 1 to {anharmonic_step.MAX_PROCESSES}, not {text!r}"
+        raise argparse.ArgumentTypeError(msg)
+    return int(text)
+
+
 def _check(arguments: argparse.Namespace, molecule: pipeline.MoleculeInput) -> None:
     loaded = _release(arguments)
     admitted, start = pipeline.admit_for_spectrum(
         molecule, loaded, outside_training_sizes=arguments.outside_training_sizes
     )
     print(f"admitted: {admitted.smiles} ({admitted.formula}, {admitted.n_atoms} atoms)")  # noqa: T201  the command's answer
+    prepared = anharmonic_step.prepare(
+        anharmonic_step.Settings(enabled=not arguments.no_anharmonic), Resources()
+    )
     trained = loaded.training.trained_smiles
     notes = [
         *admitted.input_changes,
@@ -173,6 +203,18 @@ def _check(arguments: argparse.Namespace, molecule: pipeline.MoleculeInput) -> N
             for caveat in domain.outside_training_chemistry(admitted.smiles, trained)
         ),
         *pipeline.untrained_size(start, loaded),
+        *(
+            []
+            if prepared is None
+            else [
+                (
+                    f"the anharmonic step will run: {prepared.tools.xtb_version}; "
+                    f"{prepared.tools.dxtb_version}; spectrum shares its --threads over "
+                    f"{prepared.processes[0]} dxtb processes (--anharmonic-processes), so it "
+                    f"needs at least {prepared.processes[0]}"
+                )
+            ]
+        ),
     ]
     for note in notes:
         print(f"note: {note}")  # noqa: T201  the command's answer
