@@ -435,7 +435,7 @@ def test_a_release_whose_release_json_binds_its_invariance_record_needs_it(
         release.load(folder)
 
 
-@pytest.mark.parametrize("version", ["v1.3", "v1.4", "v1.5"])
+@pytest.mark.parametrize("version", ["v1.3", "v1.4", "v1.5", "v1.8"])
 def test_each_shipped_invariance_record_names_its_releases_seeds(version: str) -> None:
     loaded = release.load(release.bundled().parent / version)
     assert loaded.invariance is not None
@@ -486,3 +486,21 @@ def test_release_v15_states_its_measured_spreads() -> None:
     spreads = certificate.spreads_cm(bundled, linear_group=True)
     assert certificate.ATOM_ORDER not in spreads
     assert max(value for value, _ in spreads.values()) > bundled.evaluation.licence_line_cm
+
+
+def test_release_v18_states_its_measured_spreads() -> None:
+    bundled = release.load(release.bundled().parent / "v1.8")
+    assert bundled.invariance is not None
+    measured = {
+        name: (spread.of(linear_group=True), spread.of(linear_group=False))
+        for name, spread in bundled.invariance.spreads().items()
+    }
+    assert list(measured.values()) == [
+        ((0.0, 3), (0.0, 4)),
+        ((0.0, 3), (0.0, 4)),
+        ((0.07, 3), (0.04, 4)),
+    ]
+    for linear_group in (True, False):
+        spreads = certificate.spreads_cm(bundled, linear_group=linear_group)
+        assert certificate.ATOM_ORDER not in spreads
+        assert max(value for value, _ in spreads.values()) < bundled.evaluation.licence_line_cm / 10

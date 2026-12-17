@@ -9,7 +9,7 @@ and a certificate that says how far each band can be trusted.
 > quantum chemistry). The full chain has been run by hand with network v1.3 on benzene,
 > benzonitrile, a methoxypicoline and 3-vinylfuran (16 November 2026; the records are
 > in `probes/results_m1` of thebreadishard/udacity-capstone-plan). The trained
-> weights of network v1.5 ship inside the package. Positions are harmonic: the
+> weights of network v1.8 ship inside the package. Positions are harmonic: the
 > anharmonic step is not in this version; see
 > [What works today](#what-works-today) and the [roadmap](#roadmap).
 
@@ -27,7 +27,8 @@ SMILES or xyz
   → atom order from the bond graph, start geometry (RDKit)
   → geometry optimisation                       (pyscf + geomeTRIC)
   → analytic Hessian and dipole derivatives     (pyscf)
-  → ΔH, the learned correction to the Hessian   (network v1.5, inside the package)
+  → the molecule averaged over its symmetries   (where the release's recipe says so)
+  → ΔH, the learned correction to the Hessian   (network v1.8, inside the package)
   → band positions and heights
   → certificate: what each band rests on
 ```
@@ -47,12 +48,12 @@ fluorene and fluoranthene, set aside as a whole (the model card says what the tr
 set holds of them). In code and records these are the hold-outs: never trained on in
 any form — a twin or another charge state included. A band is
 *licensed* — a word for "passes the accuracy test", not the software licence — when its
-family's error is at most the release's line (3 cm⁻¹ for v1.3, v1.4 and v1.5) on both test sets,
+family's error is at most the release's line (3 cm⁻¹ for every shipped release) on both test sets,
 and the band meets the other conditions listed under
 [What works today](#what-works-today).
 
 aromir accepts neutral, closed-shell aromatic molecules of H, C, N, O, F, S and Cl, the
-molecules its networks are trained on (v1.4's and v1.5's also trained on the radical cations
+molecules its networks are trained on (v1.4's, v1.5's and v1.8's also trained on the radical cations
 of 50 of them). A molecule outside that domain is refused with the reasons, not answered badly:
 so is an isotope label, a SMILES with anything after it, and, for `aromir spectrum`, a
 molecule smaller or larger than the training molecules unless
@@ -82,9 +83,9 @@ Hessian and the polar tensor), `baseline.json` (bands, checks and provenance) an
 `pyscf.log` (the quantum-chemistry log, written as the calculation runs).
 
 `aromir spectrum` adds the learned correction and the certificate, with the network
-release that ships inside the package (v1.5, in `src/aromir/releases/v1.5`, with its
-[model card](src/aromir/releases/v1.5/MODEL_CARD.md); v1.4 and v1.3 stay beside it in
-`src/aromir/releases/v1.4` and `src/aromir/releases/v1.3` for `--release`):
+release that ships inside the package (v1.8, in `src/aromir/releases/v1.8`, with its
+[model card](src/aromir/releases/v1.8/MODEL_CARD.md); v1.5, v1.4 and v1.3 stay beside it
+in `src/aromir/releases` for `--release`):
 
 ```console
 $ aromir spectrum "c1ccccc1" --out results/benzene
@@ -100,11 +101,11 @@ another atom order).
 A version can be a pair of networks trained on one recipe. Its *measurement networks* are
 trained without the test sets' molecules, and every error and the licence are read on them;
 its *release networks* are trained on the labelled entries of their training pool, the
-test sets' molecules included, and are what the folder ships. v1.4 and v1.5 are such pairs. Such a folder holds the release networks'
+test sets' molecules included, and are what the folder ships. v1.4, v1.5 and v1.8 are such pairs. Such a folder holds the release networks'
 seeds and `training.json`, the measurement networks' training record as
 `measurement.json`, and `release.json`: the hashes of the shipped seeds' tensor files
 (a folder whose seeds are other ones is refused), the SHA-256 of the content of the
-records beside it — four for v1.4, five for v1.5, whose `invariance.json` is among them (the content as Python's JSON reader gives it, so 1 and 1.0 differ; a
+records beside it — four for v1.4, five for v1.5 and v1.8, whose `invariance.json` is among them (the content as Python's JSON reader gives it, so 1 and 1.0 differ; a
 record changed afterwards is refused: a guard against an accidental
 change, not a signature, and `release.json`'s own fields are bound by nothing), the
 checkpoints of both kinds by hash and the
@@ -129,7 +130,7 @@ The result folder then also holds
 - whether the band is licensed: the family's error is within the licence line on both
   test sets, the molecule lies inside the training sizes and the training chemistry (no
   charged atom of a kind and no ring of aromatic atoms of a size the release's training
-  molecules lack: with v1.4 and v1.5, whose charged training molecules are nitro compounds and one
+  molecules lack: with v1.4, v1.5 and v1.8, whose charged training molecules are nitro compounds and one
   N-oxide and whose rings of aromatic atoms have 4 to 7 atoms, a zwitterion, an azide or
   a sulfoxide is printed, named as outside it, and not licensed), its low-level mode is real, the band is real for the seeds'
   mean and for every seed, the band's own position moved by no more than the licence line
@@ -148,18 +149,18 @@ package: every number comes from the release's records.
 
 The error printed for a family is the error of the corrected band positions of the seeds'
 mean against the reference, on molecules the networks never trained on: for v1.3 the error
-of what aromir delivers, for v1.4 and v1.5 that of their measurement networks, the error bar of what
+of what aromir delivers, for v1.4, v1.5 and v1.8 that of their measurement networks, the error bar of what
 their release networks deliver. `aromir evaluate <folder>` measures it for a release on a folder of test-set
 molecules with stored Hessians (the format is in `aromir.evaluation`), together with the
 first-order error of each seed that a training run reports, which is a different and
-larger number. It refuses release networks, which trained on the test sets: v1.5's errors
+larger number. It refuses release networks, which trained on the test sets: v1.8's errors
 were measured with it on the version's measurement networks (whose weights are not
 shipped), and agree to 0.005 cm⁻¹ with a second read by aromir's code on the training
-project's stored Hessians in the same atom order; the training project's own read, in its
-corpus atom order, differs by up to 0.02 cm⁻¹, because the network is not order-free. For
-v1.5 all four families are within the licence line; on test set (a), of eight
-molecules, the resampling interval of 'other' crosses it (v1.4: CH-oop and 'other'), and
-the card and the certificate say what that is worth.
+project's stored Hessians in the same atom order and to 0.01 cm⁻¹ with the training
+project's own read in its corpus atom order (v1.5, whose network was not order-free:
+0.02). For v1.8 all four families are within the licence line; on test set (a), of eight
+molecules, the resampling interval of 'other' crosses it (so on v1.5; v1.4: CH-oop and
+'other'), and the card and the certificate say what that is worth.
 
 The licence also reads how far the same molecule's positions move when it is turned,
 mirrored or listed in another order, measured on the molecule itself (`aromir.own_spread`):
@@ -180,10 +181,14 @@ tried (a rotation's matrix, an order's atoms), the seed and the RDKit version, w
 decides how a listing's ties fall. It runs no quantum chemistry: about half a second per
 presentation on a laptop for a molecule of 27 atoms, some 12 seconds for 21 of them. A
 release's `invariance.json` records the same kind of spread on a few fixed molecules
-(v1.5: up to 7.39 cm⁻¹ with a linear group, a nitrile or an alkyne, whose angle is
-measured against a fixed axis in space, and 2.61 without); the card and the certificate
+(v1.8: up to 0.07 cm⁻¹ between listings of one geometry and 0.00 under a rotation or the
+mirror image; v1.5: up to 7.39 cm⁻¹ with a linear group, a nitrile or an alkyne, whose
+angle it measures against a fixed axis in space, and 2.61 without); the card and the certificate
 state it as context, and it decides no licence: a molecule outside those few can move
-further, and one with a linear group can move less. On v1.5 diphenyl ether, which has no
+further, and one with a linear group can move less. On v1.8 no band of the molecules
+`tests/test_own_spread.py` measures moves by more than 0.36 cm⁻¹ (benzene; the others by
+less than 0.005), and every band but 9-methylanthracene's methyl torsion is licensed. On
+v1.5 diphenyl ether, which has no
 linear group, moves a band by 5.88 cm⁻¹, more than the record's 2.61, and 4 of its 63
 bands are not licensed; benzonitrile, which has one, moves by 4.51 at most, and 32 of its
 33 bands are licensed. On v1.4 the two moved by 1.40 and 2.78 with every band licensed,
@@ -246,14 +251,19 @@ agree to 3e-7 relative in ΔH, with every integer input identical.
 The correction is symmetric and free of translations by construction. It is free of
 rotations and turns with the molecule where the internal coordinates hold no linear
 angle; the tests check that on biphenyl with random networks. A nitrile or an alkyne
-has linear angles, which are measured against a fixed axis in space: when three such
-molecules were turned, release v1.3 moved their bands by up to 5.34 cm⁻¹, v1.4 by up
-to 11.20 cm⁻¹ and v1.5 by up to 7.39 cm⁻¹ (diphenylacetylene, measured by
-`scripts/measure_invariance.py`), and each
-release's model card and every certificate state the measured spreads. With the
-`canonical` angle choice and `cos`-encoded dihedrals the network also gives one answer
-for every atom order; that is tested on a molecule without symmetry-equivalent atoms, and
-none of v1.3, v1.4 and v1.5 was trained with those settings.
+has linear angles, which releases v1.3 to v1.5 measure against a fixed axis in space:
+when three such molecules were turned, release v1.3 moved their bands by up to 5.34 cm⁻¹,
+v1.4 by up to 11.20 cm⁻¹ and v1.5 by up to 7.39 cm⁻¹ (diphenylacetylene, measured by
+`scripts/measure_invariance.py`); v1.8 measures them in the molecule's own frame and moved
+none. Each release's model card and every certificate state the measured spreads. With
+the `canonical_spatial` angle choice (atoms the bond graph cannot tell apart are told
+apart by their distances to the others), `cos`-encoded dihedrals and every molecule
+averaged over its symmetries before the network reads it (`aromir.symmetry`), the network
+gives one answer for every atom order of a molecule, up to the molecule's own symmetries.
+Release v1.8 is trained so, and `scripts/invariance_gate.py` passes it: on eleven
+registered molecules, every rotation, mirror image, swap of equivalent atoms and listing
+gives the same inputs, or those of a symmetry image, and the same bands to 0.01 cm⁻¹.
+v1.3, v1.4 and v1.5 were not trained with those settings.
 
 A checkpoint of the training code becomes weight files with
 
