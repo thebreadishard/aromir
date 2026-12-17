@@ -2,7 +2,7 @@
 
 <!-- One or two sentences: what aromir does after this change that it did not before. -->
 
-Closes #
+<!-- Closes #n, or "No issue." -->
 
 ## Evidence
 

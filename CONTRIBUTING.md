@@ -90,19 +90,23 @@ format 2, so that the hash `release.json` holds is of the record that ships.
 ## Issues and pull requests
 
 A limitation we know of is an open issue, where every user can see it: a number aromir
-prints that we know to be off stays open until it is fixed. Issues come through three
+prints that we know to be off stays open as long as it applies. Issues come through three
 forms: a bug report, an accuracy report (a printed band against a measured or
 higher-level counterpart, with its source) and a feature request.
 
 Labels say what kind of problem an issue is: `bug`, `accuracy` (a printed number against
 a counterpart), `numerics` (the stability or precision of a computation), `enhancement`
-and `documentation`. `release-blocker` marks what must be fixed before the release of the
-issue's milestone; each release has a milestone that collects what it must contain.
+and `documentation`. A release is planned as a milestone that collects what it must
+contain; `release-blocker` marks what must be fixed before that release.
 
-Every change reaches `main` through a pull request from a branch. `main` takes no direct
-push and no force-push, and a pull request merges only when CI passes on Linux and macOS
-and a reviewer who did not write it has read it. The pull request says what is now true,
-gives its evidence by the rules under 'Claims', and closes its issue (`Closes #n`).
+Every change reaches `main` through a pull request from a branch. A ruleset on `main`
+refuses a direct push, a force-push and a deletion, and holds a pull request until every CI
+job has passed ('Lint, format, types', the tests on Linux and macOS, the RDKit jobs and
+'Build the distribution'). A pull request is merged only after a reviewer other than its
+author has read it; GitHub cannot require that of a project with one maintainer, so the
+pull request records the review and the answer to each finding. It says what is now true,
+gives its evidence by the rules under 'Claims', and closes its issue where there is one
+(`Closes #n`).
 
 ## Commits
 
