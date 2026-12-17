@@ -110,7 +110,7 @@ jobs:
             */site-packages/aromir/releases) ;;
             *) echo "aromir was imported from $releases, not from the wheel"; exit 1 ;;
           esac
-          aromir check "c1ccc2ccccc2c1"
+          aromir check "c1ccc2ccccc2c1" --no-anharmonic   # CI has no xtb or dxtb
           aromir card --out card.md
           cmp card.md "$releases/v1.8/MODEL_CARD.md"
           aromir card --release "$releases/v1.5" --out card_v15.md

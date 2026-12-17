@@ -59,7 +59,8 @@ of 50 of them). A molecule outside that domain is refused with the reasons, not 
 so is an isotope label, a SMILES with anything after it, and, for `aromir spectrum`, a
 molecule smaller or larger than the training molecules unless
 `--outside-training-sizes` asks for it. `aromir check` runs every gate `aromir spectrum`
-sets before its quantum chemistry, the release's included, and computes nothing else. The command's exit code is 0 for a result, 2
+sets before its quantum chemistry, the release's and the anharmonic step's programs
+included (`--no-anharmonic` without them), and computes nothing else. The command's exit code is 0 for a result, 2
 for a refusal, 1 for a failure, and 3 for a corrected spectrum that was written but
 holds an imaginary band (a band named a flat coordinate, see below, is no band position
 and does not count there). A failure is one line; with `AROMIR_TRACEBACK=1` in the
@@ -73,7 +74,7 @@ three scale factors of Bauschlicher et al. 2018 for B3LYP/6-31G*). That
 scaled spectrum is the baseline the certificate prints beside every corrected band.
 
 ```console
-$ aromir check "c1ccc2ccccc2c1"
+$ aromir check "c1ccc2ccccc2c1" --no-anharmonic
 admitted: c1ccc2ccccc2c1 (C10H8, 18 atoms)
 
 $ aromir baseline "c1ccccc1" --out results/benzene --threads 4
