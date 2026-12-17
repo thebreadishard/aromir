@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 import pytest
 
-from aromir import geometry, release, symmetry
+from aromir import geometry, lowlevel, pipeline, release, response, symmetry, vibrations
 from aromir.molecule import Geometry
 from aromir.own_spread import Change
 
@@ -262,6 +262,28 @@ def test_a_symmetrized_release_passes_its_symmetric_copy_with_images(
     assert found["symmetries"] == 24
     assert any(row["input_verdict"] == "image" for row in rows)
     assert "as image)" in gate_script.table([found])
+
+
+def test_the_gates_bands_are_the_ones_the_pipeline_prints(
+    gate_script: ModuleType, noisy_benzene: Geometry, tmp_path: Path
+) -> None:
+    hessian = random_hessian(noisy_benzene.n_atoms, seed=9)
+    loaded = release.load(write_release(tmp_path / "symmetric", inputs=SYMMETRIZED))
+    computed = lowlevel.LowLevel(
+        energy=-232.0,
+        hessian=hessian,
+        polar_tensor=np.random.default_rng(10).normal(size=(3, 3 * noisy_benzene.n_atoms)),
+        refinement=response.Refinement(1e-9, 1e-9, 0, 0),
+        sum_rule_violation=1e-7,
+        seconds=1.0,
+    )
+    molecule, low, _, corrections = pipeline.corrected(noisy_benzene, computed, loaded)
+    printed = vibrations.vibrational_modes(low.hessian + corrections.mean, molecule).wavenumbers
+    gate = gate_script.Gate(loaded)
+    stored = gate_script.Molecule("benzene", "benzene", "c1ccccc1", noisy_benzene, hessian)
+    judged, _ = gate.judged(stored)
+    judged_mean = gate.bands(judged, None, gate.corrected(stored, None))[-1]
+    np.testing.assert_allclose(judged_mean, np.sort(printed), atol=1e-8)
 
 
 def test_the_gate_averages_a_molecule_once_as_the_pipeline_does(
