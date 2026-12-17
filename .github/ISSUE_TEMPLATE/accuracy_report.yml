@@ -1,0 +1,45 @@
+name: Accuracy report
+description: A printed band or intensity differs from a measured spectrum or a higher-level calculation by more than aromir's certificate allows.
+labels: [accuracy]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        An accuracy report is only as good as its counterpart. Name the source of the reference numbers and the
+        conditions they were measured or computed under (gas phase, matrix, solution; level of theory and basis).
+  - type: input
+    id: version
+    attributes:
+      label: aromir version
+      description: The output of `aromir --version`; the network release is printed in the certificate.
+    validations:
+      required: true
+  - type: input
+    id: molecule
+    attributes:
+      label: Molecule
+      description: SMILES, and the name if it has one.
+    validations:
+      required: true
+  - type: textarea
+    id: bands
+    attributes:
+      label: Bands
+      description: For each band, aromir's wavenumber (cm⁻¹), the reference wavenumber, and the band's family as the certificate names it.
+      placeholder: |
+        aromir 3062.1, reference 3068 (gas phase), CH-stretch
+    validations:
+      required: true
+  - type: input
+    id: reference
+    attributes:
+      label: Reference
+      description: The source of the reference numbers, with a DOI or link.
+    validations:
+      required: true
+  - type: textarea
+    id: certificate
+    attributes:
+      label: Certificate
+      description: The certificate aromir wrote for this molecule (its text, or the lines for these bands).
+      render: text
