@@ -128,6 +128,21 @@ def test_the_card_warns_about_the_atom_order_unless_the_network_is_order_free(
     text = card.to_markdown(replace(loaded, recipes=recipes))
     assert "is meant to make the answer independent of how the molecule's atoms" in text
     assert "Do not feed the network" not in text
+    assert "told apart by their distances" not in text
+
+
+def test_the_card_names_the_spatial_tie_break(loaded: release.Release) -> None:
+    spatial = InputSettings(
+        primitives=PrimitiveSettings(angle_choice="canonical_spatial", dihedral_encoding="cos")
+    )
+    recipes = tuple(recipe.model_copy(update={"inputs": spatial}) for recipe in loaded.recipes)
+    text = card.to_markdown(replace(loaded, recipes=recipes))
+    assert (
+        "built on the atoms in a canonical order, atoms the bond graph cannot tell apart told "
+        "apart by their distances to the others and dihedrals enter by their cosine"
+    ) in text
+    assert "primitives by the canonical_spatial angle choice" in text
+    assert "Do not feed the network" not in text
 
 
 def test_a_release_with_no_licensed_family_says_so(loaded: release.Release) -> None:

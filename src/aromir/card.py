@@ -259,11 +259,21 @@ def _measured_spread(release: Release) -> str:
     )
 
 
+_ORDER_WORDS: Final = {
+    "canonical": "",
+    "canonical_spatial": (
+        ", atoms the bond graph cannot tell apart told apart by their distances to the others"
+    ),
+}
+"""The canonical angle choices, and what the card adds to 'a canonical order' for each."""
+
+
 def _order_statement(release: Release) -> str:
     primitives = release.recipes[0].inputs.primitives
-    if primitives.angle_choice == "canonical" and primitives.dihedral_encoding != "raw":
+    order = _ORDER_WORDS.get(primitives.angle_choice)
+    if order is not None and primitives.dihedral_encoding != "raw":
         design = (
-            "The internal coordinates are built on the atoms in a canonical order and "
+            f"The internal coordinates are built on the atoms in a canonical order{order} and "
             "dihedrals enter by their cosine, which is meant to make the answer independent "
             "of how the molecule's atoms are numbered; the measurements say how far it is."
         )
