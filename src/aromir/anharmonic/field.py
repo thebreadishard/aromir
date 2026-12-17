@@ -50,6 +50,8 @@ SAME_GEOMETRY_BOHR: Final = 1e-9
 """A saved Hessian belongs to a geometry when no coordinate differs by more than this."""
 _TIMEOUT_S: Final = 120
 _POLL_S: Final = 1.0
+_STOP_S: Final = 10.0
+"""How long a worker asked to stop may take before it is killed."""
 
 
 class FieldError(AromirError):
@@ -334,7 +336,11 @@ def _run_workers(
             for process in running:
                 if process.poll() is None:
                     process.terminate()
-                    process.wait()
+                    try:
+                        process.wait(timeout=_STOP_S)
+                    except subprocess.TimeoutExpired:
+                        process.kill()
+                        process.wait()
     if any(code != 0 for code in codes):
         msg = (
             f"a dxtb worker failed (exit codes {codes}; None: stopped when another failed); "

@@ -178,7 +178,9 @@ def _spectrum(arguments: argparse.Namespace, molecule: pipeline.MoleculeInput) -
 
 def _process_count(text: str) -> int:
     """Read --anharmonic-processes: a whole number the step's settings allow."""
-    if not text.isdigit() or not 1 <= int(text) <= anharmonic_step.MAX_PROCESSES:
+    if not (text.isascii() and text.isdigit()) or not (
+        1 <= int(text) <= anharmonic_step.MAX_PROCESSES
+    ):
         msg = f"a whole number from 1 to {anharmonic_step.MAX_PROCESSES}, not {text!r}"
         raise argparse.ArgumentTypeError(msg)
     return int(text)

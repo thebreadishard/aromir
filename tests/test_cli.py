@@ -291,7 +291,7 @@ def test_check_names_the_programs_the_step_will_run(
     )
 
 
-@pytest.mark.parametrize("given", ["0", "65", "two"])
+@pytest.mark.parametrize("given", ["0", "65", "two", "²"])
 def test_a_process_count_out_of_range_is_refused_under_its_flag(
     given: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
