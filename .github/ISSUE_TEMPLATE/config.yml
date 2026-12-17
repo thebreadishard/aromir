@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Read before opening an issue
+    url: https://github.com/thebreadishard/aromir/blob/main/CONTRIBUTING.md
+    about: The rules a change to aromir meets, and how issues and pull requests are handled.

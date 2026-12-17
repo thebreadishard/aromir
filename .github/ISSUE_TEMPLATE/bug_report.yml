@@ -1,0 +1,46 @@
+name: Bug report
+description: aromir stopped, refused a molecule it should accept, or did something other than its documentation says.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For a spectrum that runs but whose numbers look wrong against a measurement, use **Accuracy report** instead.
+  - type: input
+    id: version
+    attributes:
+      label: aromir version
+      description: The output of `aromir --version`.
+      placeholder: aromir 0.1.0
+    validations:
+      required: true
+  - type: input
+    id: platform
+    attributes:
+      label: Platform
+      description: Operating system and Python version.
+      placeholder: Ubuntu 24.04, Python 3.12
+    validations:
+      required: true
+  - type: textarea
+    id: command
+    attributes:
+      label: Command
+      description: The exact command, with the molecule (SMILES or xyz file) it was given.
+      render: console
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: observed
+    attributes:
+      label: What happened
+      description: The output, including the full error message or traceback.
+      render: text
+    validations:
+      required: true

@@ -87,6 +87,27 @@ package will give it (`v1.8`: the record's source names the folder), bind its fo
 in format 1 so that the folder loads, measure `invariance.json` on it, then bind all five in
 format 2, so that the hash `release.json` holds is of the record that ships.
 
+## Issues and pull requests
+
+A limitation we know of is an open issue, where every user can see it: a number aromir
+prints that we know to be off stays open as long as it applies. Issues come through three
+forms: a bug report, an accuracy report (a printed band against a measured or
+higher-level counterpart, with its source) and a feature request.
+
+Labels say what kind of problem an issue is: `bug`, `accuracy` (a printed number against
+a counterpart), `numerics` (the stability or precision of a computation), `enhancement`
+and `documentation`. A release is planned as a milestone that collects what it must
+contain; `release-blocker` marks what must be fixed before that release.
+
+Every change reaches `main` through a pull request from a branch. A ruleset on `main`
+refuses a direct push, a force-push and a deletion, and holds a pull request until every CI
+job has passed ('Lint, format, types', the tests on Linux and macOS, the RDKit jobs and
+'Build the distribution'). A pull request is merged only after a reviewer other than its
+author has read it; GitHub cannot require that of a project with one maintainer, so the
+pull request records the review and the answer to each finding. It says what is now true,
+gives its evidence by the rules under 'Claims', and closes its issue where there is one
+(`Closes #n`).
+
 ## Commits
 
 One change per commit; the subject line says what is now true. The changelog gets a
