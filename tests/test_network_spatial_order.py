@@ -78,6 +78,89 @@ def written(molecule: Geometry, permutation: np.ndarray) -> Geometry:
     return molecule.reordered(permutation.tolist())
 
 
+TRAINERS_ORDERS = {
+    "biphenyl": (
+        [17, 12, 16, 18, 13, 21, 19, 15, 14, 20, 7, 0, 6, 8, 1, 11, 5, 9, 2, 10, 4, 3],
+        [12, 17, 13, 21, 16, 18, 14, 20, 15, 19, 0, 7, 1, 11, 6, 8, 2, 10, 5, 9, 3, 4],
+    ),
+    "diphenyl_ether": (
+        [18, 13, 19, 14, 17, 22, 20, 15, 16, 21, 4, 8, 0, 9, 1, 7, 12, 6, 11, 10, 2, 5, 3],
+        [13, 18, 14, 22, 17, 19, 15, 21, 16, 20, 4, 0, 8, 1, 12, 7, 9, 2, 11, 6, 10, 3, 5],
+    ),
+    "9_methylanthracene": (
+        [
+            24,
+            20,
+            25,
+            19,
+            23,
+            21,
+            22,
+            26,
+            18,
+            17,
+            16,
+            15,
+            11,
+            5,
+            12,
+            4,
+            10,
+            6,
+            8,
+            13,
+            3,
+            9,
+            7,
+            14,
+            2,
+            1,
+            0,
+        ],
+        [
+            20,
+            24,
+            19,
+            25,
+            21,
+            23,
+            22,
+            18,
+            26,
+            15,
+            16,
+            17,
+            5,
+            11,
+            4,
+            12,
+            6,
+            10,
+            8,
+            3,
+            13,
+            7,
+            9,
+            2,
+            14,
+            1,
+            0,
+        ],
+    ),
+}
+"""The trainer's spatial and canonical orders of the stored molecules (module 05's
+``internal_coords``, 17 Dec 2026): the networks were trained on the trainer's orders, so
+aromir must give these, not merely orders that agree with each other."""
+
+
+@pytest.mark.parametrize("name", sorted(TRAINERS_ORDERS))
+def test_the_orders_are_the_trainers(name: str) -> None:
+    molecule = stored(name)
+    spatial, canonical = TRAINERS_ORDERS[name]
+    assert primitives.spatial_order(molecule).tolist() == spatial
+    assert primitives.canonical_order(molecule).tolist() == canonical
+
+
 def test_the_spatial_order_lands_on_the_same_atoms_where_the_canonical_one_does_not() -> None:
     molecule = twisted_diphenyl_ether()
     spatial = primitives.spatial_order(molecule)

@@ -200,7 +200,10 @@ def spatial_order(geometry: Geometry) -> NDArray[np.int64]:
     until every atom stands alone. Rotation, reflection and the writing leave every distance
     as it is, so the orders they give differ at most by a symmetry of the molecule. One atom
     is set apart at a time so that the later choices follow the first; breaking every tie at
-    once can pair an ortho atom with the other meta atom.
+    once can pair an ortho atom with the other meta atom. This rests on the refined classes
+    being the molecule's symmetry orbits: distance refinement can in principle leave two
+    inequivalent atoms tied, and the tie-break between them then follows the writing. None
+    of the trainer's 27 pin molecules does.
     """
     molecule = _feature_graph(geometry)
     classes: NDArray[np.int64] = np.asarray(
