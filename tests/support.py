@@ -11,13 +11,14 @@ import numpy as np
 import torch
 from rdkit import Chem
 
-from aromir import admission, geometry, own_spread, release
+from aromir import admission, geometry, own_spread, release, symmetry
 from aromir.constants import ANGSTROM_PER_BOHR
 from aromir.families import FAMILIES
 from aromir.molecule import Geometry
 from aromir.network import weights
 from aromir.network.inputs import InputSettings
 from aromir.network.model import Architecture, DeltaHessianNetwork
+from aromir.network.primitives import PrimitiveSettings
 
 if TYPE_CHECKING:
     from aromir.molecule import FloatArray
@@ -180,6 +181,12 @@ def uniform_spread(spread_cm: float, n_bands: int) -> own_spread.OwnSpread:
 
 
 SMALL_ARCHITECTURE = Architecture(n_features=16, n_blocks=2, hidden=24)
+SYMMETRIZED = InputSettings(
+    primitives=PrimitiveSettings(angle_choice="canonical_spatial", dihedral_encoding="cos"),
+    symmetrized_at_bohr=symmetry.SYMMETRIZE_TOL_BOHR,
+)
+"""v1.8's order-free primitives on symmetrized molecules: under raw dihedrals a planar
+molecule's ±π dihedrals jump on the rounding a second average leaves."""
 TRAINING: dict[str, Any] = {
     "network_version": "1.3",
     "elements": ["C", "H", "N", "O"],
@@ -218,8 +225,15 @@ def measured_of(evaluation: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def write_release(folder: Path, seeds: tuple[int, ...] = (0, 1), version: str = "1.3") -> Path:
+def write_release(
+    folder: Path,
+    seeds: tuple[int, ...] = (0, 1),
+    version: str = "1.3",
+    inputs: InputSettings | None = None,
+) -> Path:
     """Write a release folder: v1.3's evaluation record, ``TRAINING`` and random small seeds.
+
+    Every seed reads its inputs as ``inputs`` says, the default settings when None.
 
     The evaluation's hold-out counts are set to ``TRAINING``'s one molecule each: a release
     whose two records count differently does not load, and neither does one whose
@@ -246,7 +260,7 @@ def write_release(folder: Path, seeds: tuple[int, ...] = (0, 1), version: str = 
             network_version=version,
             seed=seed,
             architecture=SMALL_ARCHITECTURE,
-            inputs=InputSettings(),
+            inputs=InputSettings() if inputs is None else inputs,
         )
         state = random_network(SMALL_ARCHITECTURE, seed).state_dict()
         weights.save(state, folder, f"seed-{seed}", recipe)

@@ -1,0 +1,148 @@
+{
+ "a": {
+  "n_molecules": 8,
+  "band_error_seed_mean": {
+   "ring-ip": {
+    "rms_cm": 0.76,
+    "n_modes": 199,
+    "n_molecules": 8,
+    "interval_cm": [
+     0.54,
+     1.0
+    ],
+    "share_of_resamples_within_line": 1.0
+   },
+   "CH-stretch": {
+    "rms_cm": 0.85,
+    "n_modes": 73,
+    "n_molecules": 8,
+    "interval_cm": [
+     0.35,
+     1.36
+    ],
+    "share_of_resamples_within_line": 1.0
+   },
+   "CH-oop": {
+    "rms_cm": 1.21,
+    "n_modes": 46,
+    "n_molecules": 5,
+    "interval_cm": [
+     0.79,
+     1.66
+    ],
+    "share_of_resamples_within_line": 1.0
+   },
+   "other": {
+    "rms_cm": 2.36,
+    "n_modes": 156,
+    "n_molecules": 8,
+    "interval_cm": [
+     1.21,
+     3.46
+    ],
+    "share_of_resamples_within_line": 0.87
+   }
+  },
+  "first_order_error_per_seed": {
+   "ring-ip": [
+    0.89,
+    1.17,
+    1.17
+   ],
+   "CH-stretch": [
+    1.43,
+    1.0,
+    0.54
+   ],
+   "CH-oop": [
+    1.21,
+    1.71,
+    1.53
+   ],
+   "other": [
+    4.07,
+    2.45,
+    4.61
+   ]
+  },
+  "first_order_error_per_seed_mean": {
+   "ring-ip": 1.08,
+   "CH-stretch": 0.99,
+   "CH-oop": 1.48,
+   "other": 3.71
+  }
+ },
+ "b": {
+  "n_molecules": 40,
+  "band_error_seed_mean": {
+   "ring-ip": {
+    "rms_cm": 0.91,
+    "n_modes": 1194,
+    "n_molecules": 40,
+    "interval_cm": [
+     0.8,
+     1.01
+    ],
+    "share_of_resamples_within_line": 1.0
+   },
+   "CH-stretch": {
+    "rms_cm": 1.66,
+    "n_modes": 410,
+    "n_molecules": 40,
+    "interval_cm": [
+     1.37,
+     1.94
+    ],
+    "share_of_resamples_within_line": 1.0
+   },
+   "CH-oop": {
+    "rms_cm": 0.85,
+    "n_modes": 84,
+    "n_molecules": 8,
+    "interval_cm": [
+     0.7,
+     1.02
+    ],
+    "share_of_resamples_within_line": 1.0
+   },
+   "other": {
+    "rms_cm": 1.85,
+    "n_modes": 1258,
+    "n_molecules": 40,
+    "interval_cm": [
+     1.61,
+     2.09
+    ],
+    "share_of_resamples_within_line": 1.0
+   }
+  },
+  "first_order_error_per_seed": {
+   "ring-ip": [
+    1.11,
+    1.36,
+    1.42
+   ],
+   "CH-stretch": [
+    2.52,
+    1.94,
+    1.55
+   ],
+   "CH-oop": [
+    1.11,
+    1.07,
+    1.01
+   ],
+   "other": [
+    2.8,
+    2.51,
+    3.27
+   ]
+  },
+  "first_order_error_per_seed_mean": {
+   "ring-ip": 1.3,
+   "CH-stretch": 2.01,
+   "CH-oop": 1.06,
+   "other": 2.86
+  }
+ }
+}

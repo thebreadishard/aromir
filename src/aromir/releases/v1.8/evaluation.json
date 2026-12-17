@@ -1,0 +1,182 @@
+{
+ "record_version": 3,
+ "network_version": "1.8",
+ "higher_level": "ωB97X/6-31G* (the DFT proxy: the network's ΔH is trained on ωB97X − B3LYP Hessians)",
+ "licence_line_cm": 3.0,
+ "licence_basis": "the band error of the measurement networks' seed mean, the error bar of what the release networks deliver, as recorded to two decimals; chosen on 16 November 2026, after it and the first-order error per seed had both been measured on both hold-outs",
+ "holdouts": {
+  "a": {
+   "description": "eight of the ten molecules set aside on 19 September 2026, before any network was trained; the licence and the promotion are decided on these eight, the set of 30 October on which every version is clean. For v1.8 the other two, benzonitrile and 2-naphthoic acid, are clean as well: on all ten its measurement networks read ring-ip 0.72 [0.51–0.95], CH-stretch 0.78 [0.32–1.27], CH-oop 1.11 [0.76–1.48], other 2.19 [1.15–3.21] cm⁻¹, which decides nothing",
+   "n_molecules": 8
+  },
+  "b": {
+   "description": "the 40 substituted molecules of two ring scaffolds, fluorene (21) and fluoranthene (19), set aside on 8 October 2026, that have analytic Hessians at both levels and a minimum at the low level: of the 41 on that list, 9-nitrofluorene has an imaginary low-level mode, and 30 more fluoranthene children (set b+) have semi-numerical Hessians only and are not read here. No measurement network trained on a molecule containing fluorene's ring system; five that contain fluoranthene's, benzo[k]fluoranthene and four of its derivatives, were trained on",
+   "n_molecules": 40
+  }
+ },
+ "band_error_seed_mean_cm": {
+  "ring-ip": {
+   "a": {
+    "rms_cm": 0.76,
+    "n_modes": 199,
+    "n_molecules": 8,
+    "interval_cm": [
+     0.54,
+     1.0
+    ],
+    "share_of_resamples_within_line": 1.0
+   },
+   "b": {
+    "rms_cm": 0.91,
+    "n_modes": 1194,
+    "n_molecules": 40,
+    "interval_cm": [
+     0.8,
+     1.01
+    ],
+    "share_of_resamples_within_line": 1.0
+   }
+  },
+  "CH-stretch": {
+   "a": {
+    "rms_cm": 0.85,
+    "n_modes": 73,
+    "n_molecules": 8,
+    "interval_cm": [
+     0.35,
+     1.36
+    ],
+    "share_of_resamples_within_line": 1.0
+   },
+   "b": {
+    "rms_cm": 1.66,
+    "n_modes": 410,
+    "n_molecules": 40,
+    "interval_cm": [
+     1.37,
+     1.94
+    ],
+    "share_of_resamples_within_line": 1.0
+   }
+  },
+  "CH-oop": {
+   "a": {
+    "rms_cm": 1.21,
+    "n_modes": 46,
+    "n_molecules": 5,
+    "interval_cm": [
+     0.79,
+     1.66
+    ],
+    "share_of_resamples_within_line": 1.0
+   },
+   "b": {
+    "rms_cm": 0.85,
+    "n_modes": 84,
+    "n_molecules": 8,
+    "interval_cm": [
+     0.7,
+     1.02
+    ],
+    "share_of_resamples_within_line": 1.0
+   }
+  },
+  "other": {
+   "a": {
+    "rms_cm": 2.36,
+    "n_modes": 156,
+    "n_molecules": 8,
+    "interval_cm": [
+     1.21,
+     3.46
+    ],
+    "share_of_resamples_within_line": 0.87
+   },
+   "b": {
+    "rms_cm": 1.85,
+    "n_modes": 1258,
+    "n_molecules": 40,
+    "interval_cm": [
+     1.61,
+     2.09
+    ],
+    "share_of_resamples_within_line": 1.0
+   }
+  }
+ },
+ "first_order_error_per_seed_cm": {
+  "ring-ip": {
+   "a": [
+    0.89,
+    1.17,
+    1.17
+   ],
+   "b": [
+    1.11,
+    1.36,
+    1.42
+   ]
+  },
+  "CH-stretch": {
+   "a": [
+    1.43,
+    1.0,
+    0.54
+   ],
+   "b": [
+    2.52,
+    1.94,
+    1.55
+   ]
+  },
+  "CH-oop": {
+   "a": [
+    1.21,
+    1.71,
+    1.53
+   ],
+   "b": [
+    1.11,
+    1.07,
+    1.01
+   ]
+  },
+  "other": {
+   "a": [
+    4.07,
+    2.45,
+    4.61
+   ],
+   "b": [
+    2.8,
+    2.51,
+    3.27
+   ]
+  }
+ },
+ "first_order_error_per_seed_mean_cm": {
+  "ring-ip": {
+   "a": 1.08,
+   "b": 1.3
+  },
+  "CH-stretch": {
+   "a": 0.99,
+   "b": 2.01
+  },
+  "CH-oop": {
+   "a": 1.48,
+   "b": 1.06
+  },
+  "other": {
+   "a": 3.71,
+   "b": 2.86
+  }
+ },
+ "coupled_cluster": "not measured for this network version",
+ "sources": [
+  "every error in this record: `aromir evaluate` with the measurement networks (E7_rungC_v18_c07_model_n1196_seed0.pt, E7_rungC_v18_c07_model_n1196_seed1.pt, E7_rungC_v18_c07_model_n1196_seed2.pt) on the two hold-outs as probes/results_m1/aromir_audit_fixes_2026-11-16/holdouts_for_aromir.py of thebreadishard/udacity-capstone-plan (plan 05) writes them; counterpart, within 0.01 cm⁻¹ in every cell: probes/results_m1/aromir_v18_release_2026-12-17/product_error.json (aromir's code on the stored Hessians, in aromir's atom order); the capstone's read in the corpus's atom order is modules/05_support_predictor/out/v18/E7_rungC_v18_c07_product_error.json",
+  "the molecules with a band of each family: the same `aromir evaluate` (format 3); the hold-outs are v1.4's, and every count equals v1.4's record, whose counterpart is probes/results_m1/aromir_266_counts_2026-11-18/count_bands.py of thebreadishard/udacity-capstone-plan (plan 05) (the molecules with a low-level mode of the family, which no network changes)",
+  "hold-out (b)'s description: modules/05_support_predictor/corpus/holdout_b_frozen_2026-10-08.txt (41 molecules) and probes/results_m1/aromir_audit_answers_2026-11-18/scaffolds.log of thebreadishard/udacity-capstone-plan (plan 05); for v1.8's measurement networks probes/results_m1/aromir_v18_release_2026-12-17/holdout_facts.log; 9-nitrofluorene's imaginary mode and set b+: probes/results_m1/aromir_audit_v14_2026-11-18/AUDIT.md, K2",
+  "hold-out (a) on ten, which decides nothing: probes/results_m1/aromir_v18_release_2026-12-17/a10_measured.json (`aromir evaluate` with the measurement networks on set 'a' of modules/05_support_predictor/out/v18/E7_rungC_v18_c07_a8read_seed0.json) of thebreadishard/udacity-capstone-plan (plan 05); that none of the ten was trained on: holdout_facts.log beside it"
+ ]
+}

@@ -102,7 +102,7 @@ MIN_SEEDS: Final = 2
 _MEAN_TOLERANCE_CM: Final = 0.011
 """A record holds two decimals: a mean of rounded seeds may differ from the rounded mean."""
 _Record = TypeVar("_Record", bound=BaseModel)
-BUNDLED_VERSION: Final = "1.5"
+BUNDLED_VERSION: Final = "1.8"
 """The network version whose release ships inside the package."""
 TEST_SETS: Final = {"a": "unseen molecules", "b": "held-out scaffolds"}
 """What each hold-out holds, in a reader's words. Readers are told of test sets; code and
@@ -796,8 +796,24 @@ class Release:
         """
         return self.training if self.measurement is None else self.measurement
 
+    @property
+    def reads_symmetrized(self) -> bool:
+        """Tell whether the networks read molecules averaged over their symmetries.
+
+        The seeds agree on it: a release whose seeds differ in input settings is refused.
+        """
+        return self.recipes[0].inputs.symmetrized_at_bohr is not None
+
     def corrections(self, geometry: Geometry, hessian: FloatArray) -> Corrections:
-        """Return every seed's ΔH for a molecule, and their mean."""
+        """Return every seed's ΔH for a molecule, and their mean.
+
+        Networks that read symmetrized molecules get the molecule averaged over its
+        symmetries (``inputs.build``), and their ΔH belongs to that geometry.
+
+        Raises:
+            SymmetryError: The networks read symmetrized molecules and this one cannot be
+                symmetrized.
+        """
         built = inputs.build(geometry, hessian, self.recipes[0].inputs)
         per_seed = tuple(weights.correction(network, built) for network in self.networks)
         return Corrections(np.mean(per_seed, axis=0), per_seed)

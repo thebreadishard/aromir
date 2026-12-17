@@ -259,11 +259,21 @@ def _measured_spread(release: Release) -> str:
     )
 
 
+_ORDER_WORDS: Final = {
+    "canonical": "",
+    "canonical_spatial": (
+        "; atoms the bond graph cannot tell apart are told apart by their distances to the others"
+    ),
+}
+"""The canonical angle choices, and what the card adds to 'a canonical order' for each."""
+
+
 def _order_statement(release: Release) -> str:
     primitives = release.recipes[0].inputs.primitives
-    if primitives.angle_choice == "canonical" and primitives.dihedral_encoding != "raw":
+    order = _ORDER_WORDS.get(primitives.angle_choice)
+    if order is not None and primitives.dihedral_encoding != "raw":
         design = (
-            "The internal coordinates are built on the atoms in a canonical order and "
+            f"The internal coordinates are built on the atoms in a canonical order{order}, and "
             "dihedrals enter by their cosine, which is meant to make the answer independent "
             "of how the molecule's atoms are numbered; the measurements say how far it is."
         )
@@ -282,6 +292,13 @@ def _order_statement(release: Release) -> str:
 def _linear_reference_text(choice: str) -> str:
     """Return the recipe line's words for a linear reference; the lab's needs none."""
     return "" if choice == "lab" else f", linear reference {choice}"
+
+
+def _symmetrized_text(tolerance: float | None) -> str:
+    """Return the recipe line's words for molecules read symmetrized; none otherwise."""
+    if tolerance is None:
+        return ""
+    return f"; every molecule averaged over its symmetries found to {tolerance:g} bohr"
 
 
 def _sameness(release: Release) -> list[str]:
@@ -419,6 +436,13 @@ def _architecture(release: Release) -> list[str]:
         )
         if on
     ]
+    rotations = (
+        "It is free of rotations and turns with the molecule only where no linear angle is "
+        "among the internal coordinates: see the limits above."
+        if inputs.primitives.linear_reference == "lab"
+        else "It is free of rotations and turns with the molecule: a linear angle is measured "
+        "in the molecule's own frame."
+    )
     return [
         "## What it is",
         "",
@@ -426,8 +450,7 @@ def _architecture(release: Release) -> list[str]:
             "An equivariant message-passing encoder (PaiNN type) over the atoms, and a head that "
             "predicts one number per pair of internal coordinates: an entry of ΔF. The Cartesian "
             "correction is ΔH = Bᵀ ΔF B with B the Wilson matrix, so it is symmetric and free "
-            "of translations. It is free of rotations and turns with the molecule only where "
-            "no linear angle is among the internal coordinates: see the limits above."
+            f"of translations. {rotations}"
         ),
         "",
         (
@@ -439,7 +462,8 @@ def _architecture(release: Release) -> list[str]:
             f"- Pair pattern {inputs.pattern}; primitives by the {inputs.primitives.angle_choice} "
             f"angle choice, dihedrals {inputs.primitives.dihedral_encoding}"
             f"{_linear_reference_text(inputs.primitives.linear_reference)}"
-            f"{', sign-free pair features' if inputs.primitives.sign_free else ''}."
+            f"{', sign-free pair features' if inputs.primitives.sign_free else ''}"
+            f"{_symmetrized_text(inputs.symmetrized_at_bohr)}."
         ),
         f"- {n_parameters:,} parameters per seed.",
     ]

@@ -7,6 +7,22 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- The `canonical_spatial` angle choice (`aromir.network.primitives`): atoms the bond graph
+  cannot tell apart are told apart by their distances to the others, refined until no class
+  splits, so a molecule's internal coordinates do not depend on how its atoms are listed,
+  up to its own symmetries. The training project's orders of three stored molecules are
+  pinned.
+- `aromir.symmetry`: a molecule averaged over its symmetries (permutations of like atoms
+  that keep every distance to 0.003 bohr, with the orthogonal map that carries the molecule
+  onto itself; a planar molecule also by its plane's reflection), the geometry until it no
+  longer moves, then the Hessian and the polar tensor over the same maps. `aromir spectrum`
+  runs it between the low level and the network where the release's recipe says so
+  (`InputSettings.symmetrized_at_bohr`, from the training checkpoint's `symmetrize`), records
+  it in the computation record, and prints the averaged molecule's spectrum; a release whose
+  seeds read molecules both ways is refused, and so is a recipe at another tolerance.
+- `scripts/invariance_gate.py` judges a release whose networks read symmetrized molecules
+  on each molecule's symmetric copy, and accepts a presentation whose inputs are the copy's
+  under one of its symmetries (`image`), as the training project's gate does.
 - Release networks beside measurement networks: a release folder may ship networks trained
   on their whole training pool, hold-outs included, with `release.json` (the shipped
   seeds' tensor hashes, the checkpoints of both kinds by hash and the release checks, all
@@ -72,6 +88,35 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Network v1.8 replaces v1.5 inside the package (`release.BUNDLED_VERSION`), again as its
+  release networks (1253 labelled entries, those of v1.5) with the errors and licence of its
+  measurement networks (1196 entries), measured with `aromir evaluate` on the same two test
+  sets; v1.5, v1.4 and v1.3 stay in the package for `--release`. Its recipe reads every
+  molecule averaged over its symmetries, on the `canonical_spatial` angle choice, dihedrals
+  by their cosine, linear angles in the molecule's own frame and the sign carrier. The
+  measurement networks' band error of the seeds' mean, in cm⁻¹, v1.5 → v1.8:
+
+  | family | test set (a) | test set (b) |
+  |---|---|---|
+  | ring-ip | 1.11 → 0.76 [0.54–1.00] | 1.36 → 0.91 [0.80–1.01] |
+  | CH-stretch | 0.84 → 0.85 [0.35–1.36] | 1.60 → 1.66 [1.37–1.94] |
+  | CH-oop | 1.17 → 1.21 [0.79–1.66] | 1.00 → 0.85 [0.70–1.02] |
+  | other | 2.33 → 2.36 [1.21–3.46] | 1.74 → 1.85 [1.61–2.09] |
+
+  The interval is v1.8's. Ring-ip improves on both test sets and CH-oop on (b); CH-stretch
+  and 'other' on (b) are slightly worse. All four families stay licensed; on test set (a)
+  'other' is still on thin ground (13 % of the resamples above the line; v1.5: 8 %). The
+  domain and the training chemistry are v1.5's, and the cation clause still states v1.4's
+  measurement. v1.8 ships `invariance.json` (same molecules and trials): 0.00 cm⁻¹ under a
+  rotation or the mirror image with and without a linear group (v1.5: 7.39 / 0.00 and
+  2.69 / 1.09), 0.07 / 0.04 between listings of one xyz geometry (6.24 / 2.61); its largest
+  changes on the stored molecules are pinned (turned benzonitrile and mirrored biphenyl
+  0.00, listed biphenyl 0.0001 cm⁻¹), and the three cases that were expected to fail pass on
+  v1.8. Of the molecules `tests/test_own_spread.py` measures, none moves a band by more than
+  0.36 cm⁻¹ on v1.8 (benzene), and every band but 9-methylanthracene's methyl torsion is
+  licensed. Its ΔH for 4-cyanobiphenyl is pinned for CI. The README and the shipped model
+  card are v1.8's. aromir does not run the training project's anharmonic step, which is off
+  by default there.
 - Network v1.5 replaces v1.4 inside the package (`release.BUNDLED_VERSION`), again as its
   release networks (1253 labelled entries: 1203 neutral entries, which hold 1199 distinct
   molecules, and the radical cations of 50) with the errors and licence of its measurement networks, measured with

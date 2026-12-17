@@ -7,6 +7,8 @@ the swap of the hydrogens pass.
 
 from __future__ import annotations
 
+import dataclasses
+
 import numpy as np
 import pytest
 import torch
@@ -138,7 +140,7 @@ def test_primitives_are_matched_in_any_order(rng: np.random.Generator) -> None:
 def test_a_sine_that_ignores_its_turned_row_fails(rng: np.random.Generator) -> None:
     molecule, change = synthetic(rng, unsigned=True), a_change(rng)
     other = presented(molecule, change, np.arange(N_PRIMITIVES), SIGNS, unsigned=True)
-    wrong = invariance.Inputs(**(vars(other) | {"sines": molecule.sines.copy()}))
+    wrong = dataclasses.replace(other, sines=molecule.sines.copy())
     assert invariance.failing(invariance.gaps(molecule, wrong, change)) == ["sines"]
 
 
@@ -173,25 +175,22 @@ def test_a_reversed_pair_fails_on_the_head_force_constants_only(rng: np.random.G
 def test_force_constants_outside_the_gauge_fail(rng: np.random.Generator) -> None:
     molecule, change = synthetic(rng, unsigned=True), a_change(rng)
     other = presented(molecule, change, np.arange(N_PRIMITIVES), SIGNS, unsigned=True)
-    wrong = invariance.Inputs(
-        **(vars(other) | {"force_constants": molecule.force_constants.copy()})
-    )
+    wrong = dataclasses.replace(other, force_constants=molecule.force_constants.copy())
     assert "force_constants" in invariance.failing(invariance.gaps(molecule, wrong, change))
 
 
 def test_an_even_primitive_whose_row_turns_fails(rng: np.random.Generator) -> None:
     molecule, change = synthetic(rng, unsigned=True), a_change(rng)
-    even = invariance.Inputs(
-        **(vars(molecule) | {"odd": np.array([True, False, True, True, True])})
-    )
+    even = dataclasses.replace(molecule, odd=np.array([True, False, True, True, True]))
     other = presented(even, change, np.arange(N_PRIMITIVES), SIGNS, unsigned=True)
     assert invariance.failing(invariance.gaps(even, other, change)) == ["even_rows_turned"]
 
 
 def carrier(molecule: invariance.Inputs, rows: list[bool]) -> invariance.Inputs:
     """Return ``molecule`` as a sign-carrier head reads it, with ``rows`` its sign rows."""
-    head = {"parity_odd": False, "sign_carrier": True, "sign_rows": np.array(rows)}
-    return invariance.Inputs(**(vars(molecule) | head))
+    return dataclasses.replace(
+        molecule, parity_odd=False, sign_carrier=True, sign_rows=np.array(rows)
+    )
 
 
 @pytest.mark.parametrize(
@@ -273,12 +272,16 @@ def test_a_pair_on_one_side_fails(rng: np.random.Generator) -> None:
 def test_a_pair_listed_twice_fails(rng: np.random.Generator) -> None:
     molecule, change = synthetic(rng, unsigned=True), a_change(rng)
     other = presented(molecule, change, np.arange(N_PRIMITIVES), SIGNS, unsigned=True)
-    columns = ("pairs", "pair_classes", "pair_features", "low")
-    twice = invariance.Inputs(
-        **(
-            vars(other)
-            | {k: np.concatenate([getattr(other, k)[:1] + 1, getattr(other, k)]) for k in columns}
-        )
+
+    def doubled(column: np.ndarray) -> np.ndarray:
+        return np.concatenate([column[:1] + 1, column])
+
+    twice = dataclasses.replace(
+        other,
+        pairs=doubled(other.pairs),
+        pair_classes=doubled(other.pair_classes),
+        pair_features=doubled(other.pair_features),
+        low=doubled(other.low),
     )
     twice.pairs[0] = other.pairs[0][::-1]
     found = invariance.gaps(molecule, twice, change)
@@ -298,7 +301,7 @@ def test_an_atom_input_left_in_the_old_listing_fails(rng: np.random.Generator) -
     molecule, change = synthetic(rng, unsigned=True), a_change(rng)
     other = presented(molecule, change, np.arange(N_PRIMITIVES), SIGNS, unsigned=True)
     assert max(invariance.atom_gaps(molecule, other, change).values()) < 1e-12
-    wrong = invariance.Inputs(**(vars(other) | {"atomic_numbers": molecule.atomic_numbers.copy()}))
+    wrong = dataclasses.replace(other, atomic_numbers=molecule.atomic_numbers.copy())
     assert (
         invariance.atom_gaps(molecule, wrong, change)["atomic_numbers"] > invariance.INPUT_TOLERANCE
     )

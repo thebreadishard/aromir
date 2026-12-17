@@ -1,12 +1,14 @@
-"""Releases v1.3, v1.4 and v1.5 on stored Hessians: what one molecule's answer does not depend on.
+"""Releases v1.3 to v1.8 on stored Hessians: what one molecule's answer does not depend on.
 
 A molecule turned in space, its mirror image and another listing of its atoms are the same
-molecule. Neither release treats them alike in every case: their internal coordinates
-measure a linear angle against a fixed axis, take a dihedral with its sign and are chosen by
-atom number. Each such case is a test that is expected to fail, strictly: the day a release
-answers alike, the test passes, the mark must go, and ``invariance.json`` is measured anew.
-Beside each, the largest change the release gives is pinned, so a release that moves further
-or less far is noticed too.
+molecule. Releases v1.3, v1.4 and v1.5 do not treat them alike in every case: their internal
+coordinates measure a linear angle against a fixed axis, take a dihedral with its sign and
+are chosen by atom number. Each such case is a test that is expected to fail for them,
+strictly. Release v1.8 answers alike (linear angles in the molecule's frame, dihedrals by
+their cosine, atoms told apart by their distances, every molecule averaged over its
+symmetries), so its marks are gone and its ``invariance.json`` was measured anew. Beside
+each, the largest change each release gives is pinned, so a release that moves further or
+less far is noticed too.
 """
 
 from __future__ import annotations
@@ -33,7 +35,9 @@ if TYPE_CHECKING:
 
     from aromir.molecule import FloatArray, Geometry
 
-VERSIONS = ("v1.3", "v1.4", "v1.5")
+VERSIONS = ("v1.3", "v1.4", "v1.5", "v1.8")
+DIFFERING = ("v1.3", "v1.4", "v1.5")
+"""The releases expected to answer a turned, mirrored or relisted molecule differently."""
 SAME_CM = 1e-3
 """Two answers to one molecule agree when no band differs by more: single-precision noise
 in ΔH moves a band by 1e-5 cm⁻¹."""
@@ -42,9 +46,10 @@ LARGEST_CHANGE_CM = {
     "v1.3": {"turned nitrile": 3.7298, "mirrored biphenyl": 2.5996, "listed biphenyl": 3.0594},
     "v1.4": {"turned nitrile": 0.9177, "mirrored biphenyl": 2.6687, "listed biphenyl": 2.8521},
     "v1.5": {"turned nitrile": 1.5321, "mirrored biphenyl": 1.0855, "listed biphenyl": 2.5865},
+    "v1.8": {"turned nitrile": 0.0, "mirrored biphenyl": 0.0, "listed biphenyl": 0.0001},
 }
 """The largest band change of each case below, cm⁻¹, as each release gave it on 19 November
-2026 (v1.3's as on 16 November, v1.5's as on 6 December)."""
+2026 (v1.3's as on 16 November, v1.5's as on 6 December, v1.8's as on 17 December)."""
 BENZENE_BAND_ERROR_CM = {"ring-ip": 1.2020, "CH-stretch": 0.9184, "CH-oop": 1.9816, "other": 0.4655}
 BENZENE_FIRST_ORDER_CM = {
     "ring-ip": (0.9594, 2.8141, 1.3519),
@@ -123,12 +128,14 @@ def _recorded(version: str) -> release.Invariance:
 
 
 def _differs(reason: Callable[[str], str]) -> list[ParameterSet]:
-    """Return each version as a parameter expected to fail, with its own reason."""
+    """Return each version, those in ``DIFFERING`` expected to fail with their own reason."""
     return [
         pytest.param(
             version,
             marks=pytest.mark.xfail(strict=True, raises=AssertionError, reason=reason(version)),
         )
+        if version in DIFFERING
+        else pytest.param(version)
         for version in VERSIONS
     ]
 

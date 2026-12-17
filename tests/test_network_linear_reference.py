@@ -162,9 +162,13 @@ def test_an_unknown_linear_reference_is_refused() -> None:
         PrimitiveSettings(linear_reference="principal")  # type: ignore[arg-type]
 
 
-def test_the_bundled_release_keeps_the_lab_reference() -> None:
-    for recipe in release.load(release.bundled()).recipes:
-        assert recipe.inputs.primitives.linear_reference == "lab"
+@pytest.mark.parametrize(
+    ("version", "reference"),
+    [("v1.3", "lab"), ("v1.4", "lab"), ("v1.5", "lab"), ("v1.8", "molecule")],
+)
+def test_each_shipped_release_names_its_linear_reference(version: str, reference: str) -> None:
+    for recipe in release.load(release.bundled().parent / version).recipes:
+        assert recipe.inputs.primitives.linear_reference == reference
 
 
 @pytest.mark.parametrize(

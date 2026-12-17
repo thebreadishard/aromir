@@ -15,16 +15,24 @@ Written by `probes/aromir_network_golden.py` of `thebreadishard/udacity-capstone
   integer inputs (pattern pairs, pair classes, hinge classes, parities) that say where a
   mismatch starts.
 
-The four configurations: `carried_shape` (the carried recipe's switches: pattern f, pair
+The five configurations: `carried_shape` (the carried recipe's switches: pattern f, pair
 features, low-level share, sum pooling), `order_free` (canonical angle choice, cos-encoded
-dihedrals), `parity_odd` (the parity-odd factor, mean pooling, pattern d) and `carrier`
+dihedrals), `parity_odd` (the parity-odd factor, mean pooling, pattern d), `carrier`
 (the sign carrier on the retrain's inputs: canonical angle choice, cos-encoded dihedrals,
-the linear reference from the molecule, sign-free pair features).
+the linear reference from the molecule, sign-free pair features) and `symmetrized`
+(release v1.8's inputs: `carrier` on the spatial angle choice, every molecule averaged over
+its symmetries at 3e-3 bohr before its inputs are built; its pins also hold the averaged
+geometry, `symmetrized_coords_bohr`).
 
 `carrier` and the record `order_free.json`, which now names all four primitive settings as
 the trainer's records do, were written on 8 December 2026 with torch 2.14.0, geomeTRIC 1.1.1,
 RDKit 2026.9.2 and numpy 2.5.4; the same run gave the other pins' integer inputs exactly and
 their ΔH within 1.0e-6 of the stored files (largest difference over largest element).
+
+`symmetrized` (benzene, toluene, benzonitrile, biphenyl, phenanthrene) was written on 17
+December 2026 with `aromir_network_golden.py <out> symmetrized`, torch 2.14.0, geomeTRIC
+1.1.1, RDKit 2026.9.2: the trainer's tensors come from `rungC_infer.input_tensors_of`,
+which symmetrizes the molecule's folder (`molecular_symmetry.symmetrized_folder`) first.
 
 ## The pseudo-inverse's fixture
 

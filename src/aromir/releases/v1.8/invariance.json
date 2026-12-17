@@ -1,0 +1,30 @@
+{
+ "network_version": "1.8",
+ "rotation": {
+  "with_linear_group_cm": 0.0,
+  "n_with_linear_group": 3,
+  "without_linear_group_cm": 0.0,
+  "n_without_linear_group": 4,
+  "n_trials": 8
+ },
+ "mirror_image": {
+  "with_linear_group_cm": 0.0,
+  "n_with_linear_group": 3,
+  "without_linear_group_cm": 0.0,
+  "n_without_linear_group": 4,
+  "n_trials": 1
+ },
+ "xyz_atom_order": {
+  "with_linear_group_cm": 0.07,
+  "n_with_linear_group": 3,
+  "without_linear_group_cm": 0.04,
+  "n_without_linear_group": 4,
+  "n_trials": 12
+ },
+ "tensor_sha256": {
+  "seed-0": "f4d52d06452e93990ae4b3ef63e5fc9ce5f9c217465f059bdb4597c0bd7cbf1a",
+  "seed-1": "8f2394a2e9997be28f11af76ffb28091d91ea78ab7289a9cf149e3ce9b98c4b9",
+  "seed-2": "d280ddabd42d65f2a813979a18d554b6941dd6b33c1ed169390979f282d51fd8"
+ },
+ "source": "scripts/measure_invariance.py of aromir at 9f824610a6f6b65d31822716986531dfc231da11, 2026-12-17, on the release networks v1.8 ships (their tensors are named in tensor_sha256): benzonitrile, phenylacetylene and diphenylacetylene with a linear group; benzene, biphenyl, 2-methylnaphthalene and phenol without; stored B3LYP geometries and Hessians of thebreadishard/capstone-data (modules/05_support_predictor/corpus/molecules), the trials of v1.3's record"
+}

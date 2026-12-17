@@ -23,20 +23,21 @@ PLATFORM_PINS = (
     ("1.3", "delta_h_biphenyl_cn_v1.3.npz", "delta_h_windows"),
     ("1.4", "delta_h_biphenyl_cn_v1.4.npz", "delta_h_linux"),
     ("1.5", "delta_h_biphenyl_cn_v1.5.npz", "delta_h_linux"),
+    ("1.8", "delta_h_biphenyl_cn_v1.8.npz", "delta_h_linux"),
 )
 """Each shipped release's ΔH for 4-cyanobiphenyl, computed on the platform the key names."""
 RELEASE_CHECKPOINTS = {
-    "E7_rungC_v14s3win_c07_release_model_n1253_seed0.pt": "ba14794f2d2e1e66",
-    "E7_rungC_v14s3win_c07_release_model_n1253_seed1.pt": "d9f9e73c77fa1137",
-    "E7_rungC_v14s3win_c07_release_model_n1253_seed2.pt": "ce6424d4dc3ca2ec",
+    "E7_rungC_v18_c07_release_model_n1253_seed0.pt": "99a55778e1c6e367",
+    "E7_rungC_v18_c07_release_model_n1253_seed1.pt": "8c8c750c490fe54d",
+    "E7_rungC_v18_c07_release_model_n1253_seed2.pt": "47d81a7da3e587f1",
 }
 MEASUREMENT_CHECKPOINTS = {
-    "E7_rungC_v14s3win_c07_model_n1203_seed0.pt": "a8d74a1c1be36c3c",
-    "E7_rungC_v14s3win_c07_model_n1203_seed1.pt": "74a61242d24a5aca",
-    "E7_rungC_v14s3win_c07_model_n1203_seed2.pt": "da23f26bbf29a1a2",
+    "E7_rungC_v18_c07_model_n1196_seed0.pt": "1c9fe155d82a1983",
+    "E7_rungC_v18_c07_model_n1196_seed1.pt": "5959bb30b9eb77b5",
+    "E7_rungC_v18_c07_model_n1196_seed2.pt": "454a4be2fb8a79c7",
 }
-"""The training checkpoints v1.5 was converted from, as the training project's release checks
-of 6 December 2026 name them."""
+"""The training checkpoints v1.8 was converted from, as the training project's release checks
+of 15 December 2026 name them."""
 DELTA_H_TOLERANCE = 1e-6
 """hartree/bohr². Single-precision arithmetic on another build: Linux and Windows differ by
 7e-9 for this molecule, whose largest ΔH element is 0.040, and by 2.4e-7 at most over 76
@@ -65,7 +66,7 @@ def test_the_card_command_without_a_release_prints_the_shipped_card(
     assert capsys.readouterr().out == shipped
 
 
-@pytest.mark.parametrize("version", ["1.3", "1.4", "1.5"])
+@pytest.mark.parametrize("version", ["1.3", "1.4", "1.5", "1.8"])
 def test_each_shipped_model_card_is_the_one_its_release_writes(version: str) -> None:
     folder = release.bundled().parent / f"v{version}"
     shipped = (folder / "MODEL_CARD.md").read_text(encoding="utf-8")
@@ -105,7 +106,7 @@ def test_the_bundled_release_ships_release_networks_and_names_both_kinds() -> No
     }
     assert loaded.shipped.seed_sha256 == seeds == loaded.seed_sha256
     assert loaded.inside_package
-    assert loaded.release_name == "aromir/releases/v1.5"
+    assert loaded.release_name == "aromir/releases/v1.8"
     v13 = release.load(release.bundled().parent / "v1.3")
     assert v13.inside_package
     assert v13.release_name == "aromir/releases/v1.3"
@@ -164,10 +165,18 @@ def test_v14s_caveats_count_the_molecules_with_a_ch_oop_band() -> None:
 
 
 def test_v15s_one_caveat_is_other_on_test_set_a() -> None:
-    caveats = release.load(release.bundled()).evaluation.caveats()
+    caveats = release.load(release.bundled().parent / "v1.5").evaluation.caveats()
     assert len(caveats) == 1
     assert caveats[0].startswith(
         "'other' is within the licence line on test set (a) at 2.33 cm⁻¹, on 8 molecules"
+    )
+
+
+def test_v18s_one_caveat_is_other_on_test_set_a() -> None:
+    caveats = release.load(release.bundled()).evaluation.caveats()
+    assert len(caveats) == 1
+    assert caveats[0].startswith(
+        "'other' is within the licence line on test set (a) at 2.36 cm⁻¹, on 8 molecules"
     )
 
 
@@ -181,7 +190,7 @@ def test_the_evaluation_record_is_the_measurement_that_ships_beside_it() -> None
         assert recorded["holdouts"][name]["n_molecules"] == holdout["n_molecules"]
 
 
-@pytest.mark.parametrize("version", ["1.3", "1.4", "1.5"])
+@pytest.mark.parametrize("version", ["1.3", "1.4", "1.5", "1.8"])
 def test_every_smiles_a_shipped_release_lists_is_in_the_form_admission_writes(
     version: str,
 ) -> None:
@@ -234,10 +243,10 @@ def test_a_certificate_names_the_bundled_release_and_its_weights() -> None:
     record = certificate.build(admitted, benzene, low, corrections, loaded)
     assert loaded.shipped is not None
     assert record["network"]["tensor_sha256"] == loaded.shipped.seed_sha256
-    assert record["network"]["release"] == "aromir/releases/v1.5"
+    assert record["network"]["release"] == "aromir/releases/v1.8"
     assert record["network"]["inside_package"] is True
     text = certificate.to_markdown(record)
-    assert "release v1.5, `aromir/releases/v1.5` (inside the package); the seeds'" in text
+    assert "release v1.8, `aromir/releases/v1.8` (inside the package); the seeds'" in text
     assert str(release.bundled().parent) not in json.dumps(record) + text
     for sha256 in loaded.shipped.seed_sha256.values():
         assert f"`{sha256}`" in text
