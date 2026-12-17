@@ -15,7 +15,7 @@ measurement.
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from functools import cache
 from typing import TYPE_CHECKING, Any, Final
 
@@ -23,6 +23,7 @@ from rdkit import Chem
 
 from aromir import domain, families, own_spread, repair, spectrum, vibrations
 from aromir.admission import fixed_h_key
+from aromir.anharmonic import step as anharmonic_step
 from aromir.network import primitives
 from aromir.release import error_text, level_name, made_by, named_test_set
 
@@ -31,10 +32,9 @@ if TYPE_CHECKING:
 
     from aromir.admission import Admission, Mol
     from aromir.lowlevel import LowLevel
-    from aromir.molecule import Geometry
+    from aromir.molecule import FloatArray, Geometry
     from aromir.release import CationTest, Corrections, Evaluation, Release, Training
 
-POSITIONS_NOTE: Final = "harmonic positions: the anharmonic shift is not included in this version"
 LEVEL_NOTE: Final = "B3LYP/6-31G* corrected"
 ATOM_ORDER: Final = "another atom order of the same molecule"
 HEIGHTS_NOTE: Final = (
@@ -92,6 +92,12 @@ class Band:
             order (``own_spread``) — as it is printed (``own_spread.stated``); None when
             that could not be measured.
         own_spread_change: The presentation that moved it most; empty when not measured.
+        position_cm: The printed position: the anharmonic ν = ω + Δ_anh where the
+            anharmonic step gives the band a step, the harmonic ω otherwise.
+        anharmonic_shift_cm: The step Δ_anh as printed; None where the band has none.
+        anharmonic_bar_cm: The step's own error bar, its family's rms against its VPT2
+            label; None where it has no step or that error is not measured.
+        anharmonic_note: Why the band has no step, or that its error is not measured.
     """
 
     wavenumber_cm: float
@@ -105,6 +111,10 @@ class Band:
     measured_error_cm: dict[str, float]
     own_spread_cm: float | None
     own_spread_change: str
+    position_cm: float
+    anharmonic_shift_cm: float | None
+    anharmonic_bar_cm: float | None
+    anharmonic_note: str
 
 
 @dataclass(frozen=True)
@@ -183,7 +193,8 @@ def bands(
     """Return the corrected spectrum's bands in ascending order, each with its record.
 
     ``spread`` is the molecule's own spread, per band of the spectrum with the seeds' mean
-    correction.
+    correction. Every band is printed at its harmonic position here; ``with_anharmonic``
+    gives the bands their anharmonic steps.
     """
     low_modes = vibrations.vibrational_modes(low.hessian, geometry)
     low_families = families.classify(geometry, low_modes)
@@ -208,9 +219,10 @@ def bands(
             spread_change=spread.change[index] if measured else "",
         )
         note = licence_note(mode, evaluation, outside_domain=outside_domain)
+        position = round(mode.position_cm, 1)
         rows.append(
             Band(
-                wavenumber_cm=round(mode.position_cm, 1),
+                wavenumber_cm=position,
                 intensity_km_mol=round(float(corrected.intensities[index]), 2),
                 seed_range_cm=(
                     round(min(float(ranges[index, 0]), mode.position_cm), 1),
@@ -231,9 +243,25 @@ def bands(
                     else float(own_spread.stated(mode.spread_cm, evaluation.licence_line_cm))
                 ),
                 own_spread_change=mode.spread_change,
+                **anharmonic_step.band_entry(position, None),
             )
         )
     return rows
+
+
+def with_anharmonic(
+    rows: list[Band], omega_cm: FloatArray, outcome: anharmonic_step.Outcome
+) -> list[Band]:
+    """Return the bands with the anharmonic step's positions where it gives one.
+
+    ``omega_cm`` holds the bands' harmonic positions unrounded, to check that the step's
+    bands are these.
+    """
+    steps = anharmonic_step.steps_for(outcome, omega_cm)
+    return [
+        replace(row, **anharmonic_step.band_entry(row.wavenumber_cm, step))
+        for row, step in zip(rows, steps, strict=True)
+    ]
 
 
 def _without_stereo(smiles: str) -> str:
@@ -512,6 +540,7 @@ def _statement(
     rows: list[Band],
     molecule: dict[str, Any],
     spread: own_spread.OwnSpread,
+    positions: str,
 ) -> str:
     evaluation = release.evaluation
     line = evaluation.licence_line_cm
@@ -537,10 +566,10 @@ def _statement(
         )
     test_sets = " and ".join(named_test_set(name, first=True) for name in evaluation.holdouts)
     return (
-        f"{admitted.smiles}: the harmonic infrared spectrum of ΔH network "
+        f"{admitted.smiles}: the infrared spectrum of ΔH network "
         f"v{release.network_version} ({len(release.networks)} seeds), {LEVEL_NOTE} towards "
         f"{evaluation.higher_level}{', ' if release.shipped is None else '. '}{made_by(release)} "
-        f"Those molecules are {test_sets}. "
+        f"Those molecules are {test_sets}. {positions}"
         f"{sum(row.licensed for row in rows)} of {len(rows)} bands are licensed: a band "
         f"is licensed when its family's error is within {line:g} cm⁻¹ on every test set "
         f"({', '.join(within) or 'no family'}), the molecule lies inside the training sizes "
@@ -616,8 +645,14 @@ def build(
     low: LowLevel,
     corrections: Corrections,
     release: Release,
+    *,
+    anharmonic: anharmonic_step.Outcome,
 ) -> dict[str, Any]:
-    """Build the certificate's record for one computed molecule."""
+    """Build the certificate's record for one computed molecule.
+
+    ``anharmonic`` is the anharmonic step's outcome (``anharmonic_step.OFF`` when the run
+    was asked for harmonic positions).
+    """
     evaluation = release.evaluation
     within = [family for family in families.FAMILIES if evaluation.licensed(family)]
     molecule = _molecule(admitted, geometry, release)
@@ -630,8 +665,11 @@ def build(
         outside_domain=domain_note(molecule),
         spread=spread,
     )
+    corrected = vibrations.vibrational_modes(low.hessian + corrections.mean, geometry)
+    rows = with_anharmonic(rows, corrected.wavenumbers, anharmonic)
+    positions = anharmonic_step.exception_sentence(anharmonic.summary, len(rows))
     return {
-        "statement": _statement(admitted, release, rows, molecule, spread),
+        "statement": _statement(admitted, release, rows, molecule, spread, positions),
         "molecule": molecule,
         "own_spread": spread.record(),
         "network": {
@@ -646,7 +684,8 @@ def build(
                 None if release.shipped is None else release.shipped.measurement_checkpoints
             ),
         },
-        "positions": POSITIONS_NOTE,
+        "positions": anharmonic_step.positions_note(anharmonic.summary),
+        "anharmonic": anharmonic.summary,
         "soft_modes": _soft_mode_note(low, release),
         "warnings": _warnings(rows),
         "bands": [asdict(row) | {"seed_range_cm": list(row.seed_range_cm)} for row in rows],
@@ -660,18 +699,28 @@ def build(
     }
 
 
+def _step_text(band: dict[str, Any]) -> str:
+    """Return a band's anharmonic step as the table prints it."""
+    shift = band["anharmonic_shift_cm"]
+    if shift is None:
+        return band["anharmonic_note"] or "—"
+    bar = band["anharmonic_bar_cm"]
+    return f"{shift:+.1f} (its error not measured)" if bar is None else f"{shift:+.1f} ± {bar:g}"
+
+
 def _band_lines(record: dict[str, Any]) -> list[str]:
     holdouts = list(record["accuracy"]["holdouts"])
     error_header = "on test set " + " / ".join(f"({name})" for name in holdouts)
     line = record["accuracy"]["licence_line_cm"]
     lines = [
         (
-            "| position (cm⁻¹) | height (km/mol) | range over seeds and mean | B3LYP "
+            "| position (cm⁻¹) | harmonic ω | anharmonic step Δ_anh ± its bar "
+            "| height (km/mol) | ω's range over seeds and mean | B3LYP "
             "| scaled B3LYP | family "
-            f"| licensed | family's measured error {error_header}, cm⁻¹ "
-            "| own spread (cm⁻¹), under |"
+            f"| ω licensed | family's measured error of ω {error_header}, cm⁻¹ "
+            "| own spread of ω (cm⁻¹), under |"
         ),
-        "|---|---|---|---|---|---|---|---|---|",
+        "|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     for band in record["bands"]:
         low, high = band["seed_range_cm"]
@@ -685,7 +734,8 @@ def _band_lines(record: dict[str, Any]) -> list[str]:
             else f"{own_spread.stated(band['own_spread_cm'], line)}, {band['own_spread_change']}"
         )
         lines.append(
-            f"| {band['wavenumber_cm']} | {band['intensity_km_mol']} | {low}–{high} "
+            f"| {band['position_cm']} | {band['wavenumber_cm']} | {_step_text(band)} "
+            f"| {band['intensity_km_mol']} | {low}–{high} "
             f"| {band['b3lyp_cm']} | {band['scaled_b3lyp_cm']} | {band['family']} "
             f"| {licensed} | {errors} | {spread} |"
         )

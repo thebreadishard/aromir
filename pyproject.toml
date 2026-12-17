@@ -126,7 +126,7 @@ files = ["src", "tests", "scripts"]
 mypy_path = "tests"
 
 [[tool.mypy.overrides]]
-module = ["geometric.*", "pyscf.*", "rdkit.*", "scipy.*"]
+module = ["dxtb.*", "geometric.*", "pyscf.*", "rdkit.*", "scipy.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

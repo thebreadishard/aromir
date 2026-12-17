@@ -28,6 +28,7 @@ from aromir import (
     spectrum,
     vibrations,
 )
+from aromir.anharmonic import step as anharmonic_step
 from aromir.constants import WAVENUMBERS_PER_HARTREE
 from aromir.dft import Resources
 from aromir.errors import (
@@ -95,8 +96,15 @@ def synthetic_chemistry(monkeypatch: pytest.MonkeyPatch) -> Counter[str]:
     return calls
 
 
+# Tests that are not about the anharmonic step ask for harmonic positions: neither xtb nor
+# dxtb is installed where they run.
+HARMONIC = anharmonic_step.Settings(enabled=False)
+
+
 def _benzene(out: Path) -> pipeline.Request:
-    return pipeline.Request(molecule=pipeline.MoleculeInput(smiles="c1ccccc1"), out=out)
+    return pipeline.Request(
+        molecule=pipeline.MoleculeInput(smiles="c1ccccc1"), out=out, anharmonic=HARMONIC
+    )
 
 
 def test_a_molecule_is_a_smiles_or_an_xyz_never_both_or_neither(tmp_path: Path) -> None:
@@ -392,7 +400,9 @@ def test_a_spectrum_run_writes_the_correction_and_the_certificate(tmp_path: Path
 def test_an_element_the_network_never_trained_on_is_refused(tmp_path: Path) -> None:
     loaded = release.load(write_release(tmp_path / "release"))
     request = pipeline.Request(
-        molecule=pipeline.MoleculeInput(smiles="Clc1ccccc1"), out=tmp_path / "x"
+        molecule=pipeline.MoleculeInput(smiles="Clc1ccccc1"),
+        out=tmp_path / "x",
+        anharmonic=HARMONIC,
     )
     with pytest.raises(RefusedError, match=r"Cl outside the network's training set \(C, H, N, O\)"):
         pipeline.run_spectrum(request, loaded)
@@ -468,6 +478,7 @@ def test_the_network_runs_on_the_threads_the_request_allows(
         molecule=pipeline.MoleculeInput(smiles="c1ccccc1"),
         out=tmp_path / "benzene",
         resources=Resources(threads=3),
+        anharmonic=HARMONIC,
     )
     pipeline.run_spectrum(request, loaded)
     assert asked == [3]

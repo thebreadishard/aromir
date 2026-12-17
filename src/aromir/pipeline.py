@@ -41,6 +41,7 @@ from aromir import (
     symmetry,
     vibrations,
 )
+from aromir.anharmonic import step as anharmonic_step
 from aromir.constants import WAVENUMBERS_PER_HARTREE
 from aromir.dft import BASIS, FUNCTIONAL, GRID, Resources
 from aromir.errors import AnotherMoleculeError, AromirError, NotAMinimumError, RefusedError
@@ -55,6 +56,7 @@ CORRECTION_FILE: Final = "correction.npz"
 BASELINE_FILE: Final = "baseline.json"
 CERTIFICATE_FILE: Final = "certificate.json"
 CERTIFICATE_TEXT_FILE: Final = "certificate.md"
+ANHARMONIC_LOG: Final = "anharmonic.log"
 QUANTUM_LOG_FILE: Final = "pyscf.log"
 RUN_FILE: Final = "run.json"
 """What the run was asked, the aromir version that started it, and whether it has stepped
@@ -127,6 +129,9 @@ class Request(BaseModel):
     resources: Resources = Resources()
     outside_training_sizes: bool = False
     """Compute a corrected spectrum although no band of it can be licensed."""
+    anharmonic: anharmonic_step.Settings = anharmonic_step.Settings()
+    """Whether a spectrum takes the anharmonic step, and its processes; ``baseline`` is
+    harmonic and does not read it."""
 
 
 class _SaddlePoint(BaseModel):
@@ -180,8 +185,17 @@ def admit(molecule: MoleculeInput) -> tuple[admission.Admission, Geometry]:
     return admission.admit(reading), geometry.start_from_xyz(reading.molecule)
 
 
-def _asked(command: str, admitted: admission.Admission, start: Geometry) -> dict[str, Any]:
-    """Return what identifies a run: the command, the molecule, its start and the level."""
+def _asked(
+    command: str,
+    admitted: admission.Admission,
+    start: Geometry,
+    anharmonic: anharmonic_step.Settings | None = None,
+) -> dict[str, Any]:
+    """Return what identifies a run: the command, the molecule, its start and the level.
+
+    A spectrum is identified by whether it takes the anharmonic step too: a run taken up
+    with the other choice would print other positions than it was started for.
+    """
     # Adding 0.0 turns a rounded -0.0 into 0.0: the two differ in their bytes only.
     coordinates = (np.round(start.coords_bohr, 6) + 0.0).tobytes()
     start_hash = hashlib.sha256(" ".join(start.symbols).encode() + coordinates).hexdigest()
@@ -190,7 +204,7 @@ def _asked(command: str, admitted: admission.Admission, start: Geometry) -> dict
         "smiles": admitted.smiles,
         "start_geometry_sha256": start_hash,
         "level": {"functional": FUNCTIONAL, "basis": BASIS, "grid": list(GRID)},
-    }
+    } | ({} if anharmonic is None else {"anharmonic": anharmonic.enabled})
 
 
 def _a_record(made_with: object) -> dict[str, Any]:
@@ -855,6 +869,20 @@ def corrected(
     return molecule, low, symmetrization, release.corrections(minimum, as_trained)
 
 
+def _anharmonic(
+    prepared: anharmonic_step.Prepared,
+    smiles: str,
+    molecule: Geometry,
+    low: lowlevel.LowLevel,
+    corrections: Corrections,
+    folder: Path,
+) -> anharmonic_step.Outcome:
+    """Return the anharmonic step's outcome, its log in ``anharmonic.log``."""
+    taken = anharmonic_step.Molecule(smiles, molecule, low.hessian, low.hessian + corrections.mean)
+    with (folder / ANHARMONIC_LOG).open("a", encoding="utf-8") as log:
+        return anharmonic_step.run(prepared, taken, folder, log)
+
+
 def run_spectrum(request: Request, release: Release) -> dict[str, Any]:
     """Compute a molecule's corrected spectrum and certificate and write its result folder.
 
@@ -869,9 +897,11 @@ def run_spectrum(request: Request, release: Release) -> dict[str, Any]:
 
     Raises:
         RefusedError: The molecule is outside the domain, the network's training elements
-            or sizes, the network cannot read it, or the folder holds a result or another
-            request's unfinished run.
+            or sizes, the network cannot read it, the folder holds a result or another
+            request's unfinished run, or the anharmonic step is asked for and cannot run
+            here.
         ConvergenceError: The SCF or the optimisation did not converge.
+        FieldError: The anharmonic step's xtb or dxtb failed.
         AnotherMoleculeError: The optimisation formed or broke a bond.
         NotAMinimumError: No minimum was found.
         ResponseError: The dipole derivatives failed their checks.
@@ -884,7 +914,10 @@ def run_spectrum(request: Request, release: Release) -> dict[str, Any]:
     admitted, start = admit_for_spectrum(
         request.molecule, release, outside_training_sizes=request.outside_training_sizes
     )
-    folder, state = _open_folder(request.out, _asked("spectrum", admitted, start))
+    prepared = anharmonic_step.prepare(request.anharmonic, request.resources)
+    folder, state = _open_folder(
+        request.out, _asked("spectrum", admitted, start, request.anharmonic)
+    )
     launched = records.provenance()
     optimised, computed = _compute(admitted.smiles, start, folder, state, request.resources)
     molecule, low, symmetrization, corrections = corrected(optimised.geometry, computed, release)
@@ -892,7 +925,12 @@ def run_spectrum(request: Request, release: Release) -> dict[str, Any]:
         folder / CORRECTION_FILE,
         {"mean": corrections.mean, "per_seed": np.stack(corrections.per_seed)},
     )
-    record = certificate.build(admitted, molecule, low, corrections, release)
+    outcome = (
+        anharmonic_step.OFF
+        if prepared is None
+        else _anharmonic(prepared, admitted.smiles, molecule, low, corrections, folder)
+    )
+    record = certificate.build(admitted, molecule, low, corrections, release, anharmonic=outcome)
     record["not_in_the_error"] += _saddle_note(state) + _convergence_note(optimised)
     record |= {
         "computation": _computation_record(optimised, low, state, folder)

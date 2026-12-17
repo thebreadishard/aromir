@@ -14,6 +14,7 @@ from rdkit import rdBase
 
 from aromir import admission, certificate, families, geometry, lowlevel, release, response, spectrum
 from aromir import vibrations as vib
+from aromir.anharmonic import step as anharmonic_step
 
 from support import TRAINING, random_hessian, unmoved, write_release
 
@@ -298,7 +299,9 @@ def test_the_certificate_says_what_reading_the_input_changed(
 ) -> None:
     admitted = admission.admit(admission.read("[cH:1]1ccccc1"))
     corrections = loaded.corrections(benzene, low.hessian)
-    record = certificate.build(admitted, benzene, low, corrections, loaded)
+    record = certificate.build(
+        admitted, benzene, low, corrections, loaded, anharmonic=anharmonic_step.OFF
+    )
     assert record["molecule"]["input_changes"] == [admission.ATOM_MAPS_CLEARED]
     text = certificate.to_markdown(record)
     assert text.startswith("# Certificate: c1ccccc1\n")
@@ -311,7 +314,9 @@ def test_the_record_and_its_text(
 ) -> None:
     admitted = admission.admit(admission.read("c1ccccc1"))
     corrections = loaded.corrections(benzene, low.hessian)
-    record = certificate.build(admitted, benzene, low, corrections, loaded)
+    record = certificate.build(
+        admitted, benzene, low, corrections, loaded, anharmonic=anharmonic_step.OFF
+    )
     assert record["molecule"]["inside_training_sizes"] is True
     assert record["molecule"]["training_atoms"] == [10, 30]
     assert record["network"] == {
@@ -369,7 +374,7 @@ def test_the_record_and_its_text(
     assert f") | {wag_on_b:.2f} (" in text
     assert "(the DFT proxy" in record["statement"]
     assert text.count("(the DFT proxy") == 1
-    band_rows = [line for line in text.split("\n") if line.count("|") == 10 and "–" in line]
+    band_rows = [line for line in text.split("\n") if line.count("|") == 12 and "–" in line]
     assert len(band_rows) == N_BANDS
     error_cells = [line.split("|")[-3].strip() for line in band_rows]
     assert all(re.fullmatch(r"\d+\.\d\d / \d+\.\d\d", cell) for cell in error_cells)
@@ -382,7 +387,9 @@ def test_a_molecule_outside_the_training_sizes_is_marked(
     narrow = replace(loaded, training=small_training)
     admitted = admission.admit(admission.read("c1ccccc1"))
     corrections = narrow.corrections(benzene, low.hessian)
-    record = certificate.build(admitted, benzene, low, corrections, narrow)
+    record = certificate.build(
+        admitted, benzene, low, corrections, narrow, anharmonic=anharmonic_step.OFF
+    )
     assert record["molecule"]["inside_training_sizes"] is False
     assert "20–30 atoms: OUTSIDE: no band is licensed" in certificate.to_markdown(record)
     assert not any(band["licensed"] for band in record["bands"])
@@ -400,7 +407,12 @@ def test_a_molecule_outside_the_training_chemistry_is_printed_and_not_licensed(
     narrow = replace(loaded, training=furans)
     admitted = admission.admit(admission.read("c1ccccc1"))
     record = certificate.build(
-        admitted, benzene, low, narrow.corrections(benzene, low.hessian), narrow
+        admitted,
+        benzene,
+        low,
+        narrow.corrections(benzene, low.hessian),
+        narrow,
+        anharmonic=anharmonic_step.OFF,
     )
     caveat = "an aromatic ring of 6 atoms, a size no training molecule has (theirs: 5)"
     assert record["molecule"]["outside_training_chemistry"] == [caveat]
@@ -417,7 +429,9 @@ def test_a_molecule_inside_the_training_chemistry_has_no_such_caveat(
     low: lowlevel.LowLevel, benzene: Geometry, loaded: release.Release
 ) -> None:
     admitted = admission.admit(admission.read("c1ccccc1"))
-    record = certificate.build(admitted, benzene, low, _no_correction(), loaded)
+    record = certificate.build(
+        admitted, benzene, low, _no_correction(), loaded, anharmonic=anharmonic_step.OFF
+    )
     assert record["molecule"]["outside_training_chemistry"] == []
     assert certificate.OUTSIDE_CHEMISTRY not in {band["licence_note"] for band in record["bands"]}
     assert "Outside the training chemistry" not in certificate.to_markdown(record)
@@ -432,7 +446,9 @@ def test_an_imaginary_corrected_band_is_a_warning(
     direction = softest * weights_
     unstable = -2.0 * np.outer(direction, direction)
     corrections = release.Corrections(unstable, (unstable, unstable))
-    record = certificate.build(admitted, benzene, low, corrections, loaded)
+    record = certificate.build(
+        admitted, benzene, low, corrections, loaded, anharmonic=anharmonic_step.OFF
+    )
     assert record["bands"][0]["wavenumber_cm"] < 0
     assert record["bands"][0]["licensed"] is False
     assert record["bands"][0]["licence_note"] == "imaginary position"

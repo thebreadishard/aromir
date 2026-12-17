@@ -75,7 +75,7 @@ def test_check_prints_the_molecule_and_says_why_no_band_will_be_licensed(
     capsys: pytest.CaptureFixture[str], trained: list[str]
 ) -> None:
     (caveat,) = domain.outside_training_chemistry(ZWITTERION, trained)
-    assert cli.main(["check", ZWITTERION]) == cli.EXIT_DONE
+    assert cli.main(["check", ZWITTERION, "--no-anharmonic"]) == cli.EXIT_DONE
     assert capsys.readouterr().out == (
         "admitted: [NH3+]c1ccccc1C(=O)[O-] (C7H7NO2, 17 atoms)\n"
         f"note: outside the training chemistry, so no band of it will be licensed: {caveat}\n"
