@@ -107,9 +107,37 @@ def settings(checkpoint: dict[str, Any]) -> tuple[Architecture, InputSettings]:
         raise ValueError(msg)
     primitives = PrimitiveSettings(**{key: checkpoint[key] for key in primitive_keys})
     inputs = InputSettings(
-        pattern=checkpoint["pattern"], primitives=primitives, parity=architecture.parity_odd
+        pattern=checkpoint["pattern"],
+        primitives=primitives,
+        parity=architecture.parity_odd,
+        symmetrized_at_bohr=_symmetrized_at(checkpoint),
     )
     return architecture, inputs
+
+
+def _symmetrized_at(checkpoint: dict[str, Any]) -> float | None:
+    """Return the tolerance the training molecules were symmetrized at; None if they were not.
+
+    The trainer writes ``symmetrize`` (only ever True) and the tolerance only for a network
+    trained on symmetrized molecules.
+
+    Raises:
+        ValueError: The record says ``symmetrize`` without True and a tolerance, or names a
+            tolerance without it.
+    """
+    if "symmetrize" not in checkpoint:
+        if "symmetrize_tol_bohr" in checkpoint:
+            msg = "the checkpoint names a symmetrization tolerance without symmetrize"
+            raise ValueError(msg)
+        return None
+    tolerance = checkpoint.get("symmetrize_tol_bohr")
+    if checkpoint["symmetrize"] is not True or not isinstance(tolerance, float):
+        msg = (
+            f"the checkpoint's symmetrize is {checkpoint['symmetrize']!r} with the tolerance "
+            f"{tolerance!r}: the trainer writes True with a tolerance in bohr"
+        )
+        raise ValueError(msg)
+    return tolerance
 
 
 def convert(checkpoint_path: Path, folder: Path, name: str, network_version: str) -> weights.Recipe:

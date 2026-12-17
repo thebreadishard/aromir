@@ -3,16 +3,17 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Self
 
 import numpy as np
 import torch
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, model_validator
 
 from aromir.network import graph, primitives
 from aromir.network import pattern as pair_pattern
 from aromir.network.pattern import Pattern
 from aromir.network.primitives import PrimitiveSettings
+from aromir.symmetry import SYMMETRIZE_TOL_BOHR, symmetrized_molecule
 from aromir.vibrations import project_rigid_motions
 
 if TYPE_CHECKING:
@@ -30,6 +31,21 @@ class InputSettings(BaseModel):
     primitives: PrimitiveSettings = PrimitiveSettings()
     parity: bool = False
     """Whether the primitives' parities are needed (a network with the parity-odd factor)."""
+    symmetrized_at_bohr: float | None = None
+    """The tolerance the training molecules were averaged over their symmetries at, so that
+    every molecule the network reads is averaged the same way (``aromir.symmetry``); None
+    for a network trained on molecules as they were computed."""
+
+    @model_validator(mode="after")
+    def _symmetrized_as_this_package_does(self) -> Self:
+        if self.symmetrized_at_bohr not in (None, SYMMETRIZE_TOL_BOHR):
+            msg = (
+                f"the network was trained on molecules symmetrized at "
+                f"{self.symmetrized_at_bohr} bohr; this aromir symmetrizes at "
+                f"{SYMMETRIZE_TOL_BOHR} bohr, over another group of symmetries"
+            )
+            raise ValueError(msg)
+        return self
 
 
 @dataclass(frozen=True, eq=False)
@@ -82,11 +98,22 @@ def _pool_matrix(built: primitives.Primitives) -> Tensor:
 def build(geometry: Geometry, hessian: FloatArray, settings: InputSettings) -> NetworkInputs:
     """Build the network's inputs for a molecule.
 
+    Under settings that read symmetrized molecules the geometry and the Hessian are first
+    averaged over the molecule's symmetries; the inputs, and the ΔH the network makes of
+    them, then belong to the averaged geometry. Averaging a molecule that is symmetric
+    already moves it by rounding only.
+
     Args:
         geometry: The optimised geometry.
         hessian: The low-level Cartesian Hessian at that geometry, hartree/bohr².
         settings: The input settings of the network that will read them.
+
+    Raises:
+        SymmetryError: The settings read symmetrized molecules and this one cannot be
+            symmetrized.
     """
+    if settings.symmetrized_at_bohr is not None:
+        geometry, hessian = symmetrized_molecule(geometry, hessian)
     projected = project_rigid_motions(hessian, geometry)
     built = primitives.build(geometry, settings.primitives)
     force_constants = primitives.internal_force_constants(projected, built.wilson_b)

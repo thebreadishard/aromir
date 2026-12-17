@@ -9,12 +9,13 @@ import numpy as np
 import pytest
 from safetensors.torch import load_file
 
+from aromir import symmetry
 from aromir.molecule import Geometry
 from aromir.network import convert, inputs, weights
 from aromir.network.model import DeltaHessianNetwork
 
 PINS = Path(__file__).parent / "data" / "network"
-CONFIGURATIONS = ("carried_shape", "order_free", "parity_odd", "carrier")
+CONFIGURATIONS = ("carried_shape", "order_free", "parity_odd", "carrier", "symmetrized")
 RELATIVE_TOLERANCE = 1e-5
 """Single-precision arithmetic in another order of summation; the ports agree to 3e-7."""
 
@@ -39,7 +40,7 @@ def _pins() -> list[tuple[str, Path]]:
 def test_every_configuration_is_pinned() -> None:
     pinned = {configuration for configuration, _ in _pins()}
     assert pinned == set(CONFIGURATIONS)
-    assert len(_pins()) == 20
+    assert len(_pins()) == 25
 
 
 @pytest.mark.parametrize(("configuration", "path"), _pins(), ids=lambda value: Path(value).stem)
@@ -50,6 +51,12 @@ def test_the_port_reproduces_the_trainers_output(configuration: str, path: Path)
     geometry = Geometry(tuple(str(symbol) for symbol in pin["symbols"]), pin["coords_bohr"])
 
     built = inputs.build(geometry, pin["hessian"], settings)
+    if settings.symmetrized_at_bohr is not None:
+        averaged, _maps = symmetry.symmetrized_geometry(geometry)
+        np.testing.assert_allclose(
+            averaged.coords_bohr, pin["symmetrized_coords_bohr"], rtol=0, atol=1e-12
+        )
+        np.testing.assert_array_equal(built.positions.numpy(), averaged.coords_bohr.astype("f4"))
 
     np.testing.assert_array_equal(built.pairs.numpy(), pin["pairs"])
     np.testing.assert_array_equal(built.pair_classes.numpy(), pin["pair_classes"])

@@ -218,8 +218,15 @@ def measured_of(evaluation: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def write_release(folder: Path, seeds: tuple[int, ...] = (0, 1), version: str = "1.3") -> Path:
+def write_release(
+    folder: Path,
+    seeds: tuple[int, ...] = (0, 1),
+    version: str = "1.3",
+    inputs: InputSettings | None = None,
+) -> Path:
     """Write a release folder: v1.3's evaluation record, ``TRAINING`` and random small seeds.
+
+    Every seed reads its inputs as ``inputs`` says, the default settings when None.
 
     The evaluation's hold-out counts are set to ``TRAINING``'s one molecule each: a release
     whose two records count differently does not load, and neither does one whose
@@ -246,7 +253,7 @@ def write_release(folder: Path, seeds: tuple[int, ...] = (0, 1), version: str = 
             network_version=version,
             seed=seed,
             architecture=SMALL_ARCHITECTURE,
-            inputs=InputSettings(),
+            inputs=InputSettings() if inputs is None else inputs,
         )
         state = random_network(SMALL_ARCHITECTURE, seed).state_dict()
         weights.save(state, folder, f"seed-{seed}", recipe)

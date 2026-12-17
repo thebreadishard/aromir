@@ -38,6 +38,7 @@ from aromir import (
     repair,
     response,
     spectrum,
+    symmetry,
     vibrations,
 )
 from aromir.constants import WAVENUMBERS_PER_HARTREE
@@ -815,13 +816,33 @@ def admit_for_spectrum(
     return admitted, start
 
 
+def as_read(
+    minimum: Geometry, low: lowlevel.LowLevel, release: Release
+) -> tuple[Geometry, lowlevel.LowLevel, symmetry.Symmetrization | None]:
+    """Return the molecule as the release's networks read it, between low level and network.
+
+    Under networks trained on symmetrized molecules the geometry, every Hessian and the
+    dipole derivatives are averaged over the molecule's symmetries, so that the network,
+    the spectrum and the own-spread check all read one molecule; the record says what the
+    average did. Under other networks the molecule is the one computed, and no record.
+
+    Raises:
+        SymmetryError: The networks read symmetrized molecules and this one cannot be
+            symmetrized.
+    """
+    if not release.reads_symmetrized:
+        return minimum, low, None
+    return symmetry.symmetrized_low_level(minimum, low)
+
+
 def run_spectrum(request: Request, release: Release) -> dict[str, Any]:
     """Compute a molecule's corrected spectrum and certificate and write its result folder.
 
     The network reads the kind of Hessian it was trained on: with its soft modes measured
     when the release says so, pyscf's analytic one otherwise. Its correction is added to
     the Hessian with the soft modes measured, which is also the one that says whether the
-    geometry is a minimum.
+    geometry is a minimum. Networks trained on symmetrized molecules read the molecule
+    symmetrized (``as_read``), and its spectrum is that molecule's.
 
     Returns:
         The record written to ``certificate.json``.
@@ -834,6 +855,8 @@ def run_spectrum(request: Request, release: Release) -> dict[str, Any]:
         AnotherMoleculeError: The optimisation formed or broke a bond.
         NotAMinimumError: No minimum was found.
         ResponseError: The dipole derivatives failed their checks.
+        SymmetryError: The networks read symmetrized molecules and this one cannot be
+            symmetrized.
     """
     # pyscf is told its threads by the resources; torch takes every core unless told too.
     # The setting is torch's own, for the whole process, and stays after this call.
@@ -844,16 +867,18 @@ def run_spectrum(request: Request, release: Release) -> dict[str, Any]:
     folder, state = _open_folder(request.out, _asked("spectrum", admitted, start))
     launched = records.provenance()
     optimised, low = _compute(admitted.smiles, start, folder, state, request.resources)
+    molecule, low, symmetrization = as_read(optimised.geometry, low, release)
     as_trained = low.as_trained(soft_modes_measured=release.training.soft_mode_repair)
-    corrections = release.corrections(optimised.geometry, as_trained)
+    corrections = release.corrections(molecule, as_trained)
     records.write_arrays(
         folder / CORRECTION_FILE,
         {"mean": corrections.mean, "per_seed": np.stack(corrections.per_seed)},
     )
-    record = certificate.build(admitted, optimised.geometry, low, corrections, release)
+    record = certificate.build(admitted, molecule, low, corrections, release)
     record["not_in_the_error"] += _saddle_note(state) + _convergence_note(optimised)
     record |= {
-        "computation": _computation_record(optimised, low, state, folder),
+        "computation": _computation_record(optimised, low, state, folder)
+        | {"symmetrized": None if symmetrization is None else asdict(symmetrization)},
         "provenance": launched,
     }
     # The record is written last: it is what makes the folder a result, and a run killed

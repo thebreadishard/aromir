@@ -294,6 +294,13 @@ def _linear_reference_text(choice: str) -> str:
     return "" if choice == "lab" else f", linear reference {choice}"
 
 
+def _symmetrized_text(tolerance: float | None) -> str:
+    """Return the recipe line's words for molecules read symmetrized; none otherwise."""
+    if tolerance is None:
+        return ""
+    return f"; every molecule averaged over its symmetries found to {tolerance:g} bohr"
+
+
 def _sameness(release: Release) -> list[str]:
     """Return what the answer depends on that the molecule does not, as measured."""
     invariance = release.invariance
@@ -449,7 +456,8 @@ def _architecture(release: Release) -> list[str]:
             f"- Pair pattern {inputs.pattern}; primitives by the {inputs.primitives.angle_choice} "
             f"angle choice, dihedrals {inputs.primitives.dihedral_encoding}"
             f"{_linear_reference_text(inputs.primitives.linear_reference)}"
-            f"{', sign-free pair features' if inputs.primitives.sign_free else ''}."
+            f"{', sign-free pair features' if inputs.primitives.sign_free else ''}"
+            f"{_symmetrized_text(inputs.symmetrized_at_bohr)}."
         ),
         f"- {n_parameters:,} parameters per seed.",
     ]

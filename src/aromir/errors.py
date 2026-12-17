@@ -37,6 +37,14 @@ class ResponseError(AromirError):
     """The dipole derivatives failed one of their own checks, so no intensity is trusted."""
 
 
+class SymmetryError(AromirError):
+    """A molecule cannot be averaged over its symmetries as its networks read it.
+
+    Its geometry is linear, it has more symmetries than are searched, or the average does
+    not settle onto an exactly symmetric geometry.
+    """
+
+
 class InternalCoordinatesError(AromirError):
     """The primitives cannot be built as the networks need them.
 
