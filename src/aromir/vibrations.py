@@ -45,7 +45,10 @@ class Modes:
 
 def signed_wavenumber(curvature: FloatArray) -> FloatArray:
     """Convert mass-weighted curvatures (hartree / (bohr² mₑ)) to signed wavenumbers in cm⁻¹."""
-    return np.sign(curvature) * np.sqrt(np.abs(curvature)) * WAVENUMBERS_PER_HARTREE
+    wavenumbers: FloatArray = (
+        np.sign(curvature) * np.sqrt(np.abs(curvature)) * WAVENUMBERS_PER_HARTREE
+    )
+    return wavenumbers
 
 
 def mass_weights(masses_amu: FloatArray) -> FloatArray:
