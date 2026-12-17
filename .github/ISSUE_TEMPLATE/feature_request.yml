@@ -1,0 +1,23 @@
+name: Feature request
+description: Something aromir does not do yet.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What you want to do
+      description: The task, in terms of molecules and results, not of code.
+    validations:
+      required: true
+  - type: textarea
+    id: now
+    attributes:
+      label: What aromir does now
+      description: How close it gets, and where it stops.
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: How we would know it works
+      description: A known answer, an invariance or an independent counterpart the new behaviour could be checked against.
