@@ -14,6 +14,7 @@ from rdkit import rdBase
 
 from aromir import admission, certificate, families, geometry, lowlevel, release, response, spectrum
 from aromir import vibrations as vib
+from aromir.anharmonic import model
 from aromir.anharmonic import step as anharmonic_step
 
 from support import TRAINING, random_hessian, unmoved, write_release
@@ -489,3 +490,63 @@ def test_the_printed_position_lies_inside_its_range(
     )
     for row in rows:
         assert row.seed_range_cm[0] <= row.wavenumber_cm <= row.seed_range_cm[1]
+
+
+def _stepped(omega: np.ndarray) -> anharmonic_step.Outcome:
+    """Return an applied outcome: even bands stepped by −10 cm⁻¹, odd ones without a step."""
+    steps = tuple(
+        model.BandStep(
+            mode=k,
+            overlap=1.0,
+            delta_anh_cm=None if k % 2 else -10.0,
+            reason=model.UNMEASURED if k % 2 else None,
+            bar_cm=None if k % 2 else 3.37,
+            error_not_measured=False,
+            set_wise=False,
+        )
+        for k in range(len(omega))
+    )
+    n_odd = len(omega) // 2
+    summary = {
+        "status": anharmonic_step.APPLIED,
+        "reason": None,
+        "model": model.MODEL,
+        "artefact": model.load().record(),
+        "bands": {
+            "stepped": len(omega) - n_odd,
+            "error_not_measured": 0,
+            "no_step": {model.UNMEASURED: n_odd},
+        },
+    }
+    return anharmonic_step.Outcome(summary, steps, tuple(float(w) for w in omega))
+
+
+def test_an_anharmonic_step_prints_its_positions_and_names_its_exception_first(
+    benzene: Geometry, low: lowlevel.LowLevel, loaded: release.Release
+) -> None:
+    admitted = admission.admit(admission.read("c1ccccc1"))
+    corrections = loaded.corrections(benzene, low.hessian)
+    omega = vib.vibrational_modes(low.hessian + corrections.mean, benzene).wavenumbers
+    outcome = _stepped(omega)
+    record = certificate.build(admitted, benzene, low, corrections, loaded, anharmonic=outcome)
+    assert record["anharmonic"] == outcome.summary
+    statement = record["statement"]
+    assert statement.startswith("c1ccccc1: the infrared spectrum of ΔH network")
+    exception = statement.index("Its positions are anharmonic where the anharmonic step applies")
+    assert exception < statement.index("bands are licensed")
+    assert "carried without a licence" in statement
+    stepped, plain = record["bands"][0], record["bands"][1]
+    assert stepped["position_cm"] == round(stepped["wavenumber_cm"] - 10.0, 1)
+    assert stepped["anharmonic_shift_cm"] == -10.0
+    assert stepped["anharmonic_bar_cm"] == 3.37
+    assert plain["position_cm"] == plain["wavenumber_cm"]
+    assert plain["anharmonic_note"].startswith("harmonic: ")
+    assert "ν = ω + Δ_anh" in record["positions"]
+    text = certificate.to_markdown(record)
+    assert f"| {stepped['position_cm']} | {stepped['wavenumber_cm']} | -10.0 ± 3.37 |" in text
+    assert f"| {plain['position_cm']} | {plain['wavenumber_cm']} | harmonic: " in text
+    assert json.loads(json.dumps(record)) == record
+    with pytest.raises(ValueError, match="not this spectrum's"):
+        certificate.build(
+            admitted, benzene, low, corrections, loaded, anharmonic=_stepped(omega + 1.0)
+        )

@@ -2,18 +2,21 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import pytest
 
 import aromir
 from aromir import admission, certificate, cli, pipeline, release
+from aromir.anharmonic import field, model
+from aromir.anharmonic import step as anharmonic_step
 from aromir.errors import ConvergenceError, InternalCoordinatesError
 
 from support import write_release
 
 if TYPE_CHECKING:
-    from pathlib import Path
+    from aromir.dft import Resources
 
 
 def test_check_admits_a_supported_molecule(capsys: pytest.CaptureFixture[str]) -> None:
@@ -249,3 +252,39 @@ def test_without_a_release_named_the_one_inside_the_package_is_used(
     monkeypatch.setattr(pipeline, "run_spectrum", run)
     assert cli.main(["spectrum", "c1ccccc1", "--out", str(tmp_path / "x")]) == cli.EXIT_DONE
     assert loaded_from == [release.bundled()]
+
+
+def test_the_anharmonic_switches_reach_the_request(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    requests = []
+
+    def run(request: pipeline.Request, _loaded: str) -> dict[str, Any]:
+        requests.append(request)
+        return {"bands": []}
+
+    monkeypatch.setattr(release, "load", lambda _folder: "the release")
+    monkeypatch.setattr(pipeline, "run_spectrum", run)
+    asked = ["spectrum", "c1ccccc1", "--out", str(tmp_path / "x")]
+    assert cli.main(asked) == cli.EXIT_DONE
+    assert cli.main([*asked, "--no-anharmonic", "--anharmonic-processes", "3"]) == cli.EXIT_DONE
+    assert requests[0].anharmonic == anharmonic_step.Settings()
+    assert requests[0].anharmonic.enabled
+    assert requests[1].anharmonic == anharmonic_step.Settings(enabled=False, processes=3)
+
+
+def test_check_names_the_programs_the_step_will_run(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def prepare(
+        _settings: anharmonic_step.Settings, _resources: Resources
+    ) -> anharmonic_step.Prepared:
+        tools = field.Tools(Path("xtb"), Path("python"), "xtb version 6.7.1", "dxtb 0.4.0")
+        return anharmonic_step.Prepared(tools, model.load(), (1, 1))
+
+    monkeypatch.setattr(anharmonic_step, "prepare", prepare)
+    assert cli.main(["check", "c1ccccc1"]) == cli.EXIT_DONE
+    assert capsys.readouterr().out == (
+        "admitted: c1ccccc1 (C6H6, 12 atoms)\n"
+        "note: the anharmonic step will run: xtb version 6.7.1; dxtb 0.4.0\n"
+    )
