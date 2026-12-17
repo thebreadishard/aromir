@@ -13,6 +13,15 @@ with the molecule's under the declared gauge (``aromir.network.invariance``), an
 seed's corrected bands and the seeds' mean are compared, mapped back, to 0.01 cm⁻¹. A
 presentation passes when both hold; the gate passes when every presentation of every
 molecule does, and the script exits 1 otherwise. No quantum chemistry is run.
+
+A release whose networks read symmetrized molecules is judged on what they read: each
+molecule's symmetric copy (``symmetry.symmetrized_molecule``), whose presentations stay
+exactly symmetric. A presentation of it may then give the inputs of the copy with its atoms
+mapped by one of the copy's own symmetries: an exactly symmetric atom gets what its partner
+got, and the bands are the same. Such a presentation is an image and passes on its inputs:
+when they differ under the presentation's own atom map, they are compared again under each
+symmetry of the copy, and only inputs that differ under all of them differ (the verdict
+``same``, ``image`` or ``differs``, as the training project's gate gives it).
 """
 
 from __future__ import annotations
@@ -21,18 +30,18 @@ import argparse
 import csv
 import sys
 import tempfile
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final
 
 import numpy as np
 import torch
 
-from aromir import admission, records, release, vibrations
+from aromir import admission, records, release, symmetry, vibrations
 from aromir import geometry as geo
 from aromir.constants import ANGSTROM_PER_BOHR
 from aromir.network import inputs, invariance
-from aromir.own_spread import UNBUILT, graph_of, reordered, skeleton_symmetries
+from aromir.own_spread import UNBUILT, Change, graph_of, reordered, skeleton_symmetries
 from aromir.own_spread import changes as presentations
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -40,7 +49,7 @@ from measure_invariance import HESSIAN_FILE, _git, stored_molecule
 
 if TYPE_CHECKING:
     from aromir.molecule import FloatArray, Geometry
-    from aromir.own_spread import Change
+    from aromir.symmetry import Map
 
 BAND_TOLERANCE_CM: Final = 0.01
 """The printed precision of a band position."""
@@ -129,6 +138,34 @@ class Gate:
         self.settings = settings.pop()
         self.parity_odd, self.sign_carrier = heads.pop()
 
+    def as_judged(self, molecule: Molecule) -> Molecule:
+        """Return the molecule the networks read: its symmetric copy if they read those."""
+        if self.settings.symmetrized_at_bohr is None:
+            return molecule
+        geometry, hessian = symmetry.symmetrized_molecule(molecule.geometry, molecule.hessian)
+        return replace(molecule, geometry=geometry, hessian=hessian)
+
+    def images(self, judged: Molecule) -> list[Map]:
+        """Return the symmetries a presentation's inputs may be an image under.
+
+        For networks that read symmetrized molecules, every map of the symmetric copy's group
+        but the identity (a planar copy's reflection in its plane included); they carry the
+        copy onto itself exactly. None for other networks: a near-symmetry of a stored
+        geometry gives inputs that differ, as it should.
+        """
+        if self.settings.symmetrized_at_bohr is None:
+            return []
+        _, maps = symmetry.symmetrized_geometry(judged.geometry)
+        identity = np.arange(judged.geometry.n_atoms)
+        return [
+            (permutation, turn)
+            for permutation, turn in maps
+            if not (
+                np.array_equal(permutation, identity)
+                and np.allclose(turn, np.eye(3), atol=symmetry.EXACT_BOHR)
+            )
+        ]
+
     def inputs(self, geometry: Geometry, hessian: FloatArray) -> invariance.Inputs:
         """Return the inputs, built as the release's networks read them."""
         built = inputs.build(geometry, hessian, self.settings)
@@ -157,6 +194,34 @@ class Gate:
         ]
 
 
+def image_of(change: Change, image: Map) -> Change:
+    """Return the presented molecule read as the image of the judged one under ``image``.
+
+    Presented atom k sits at x[order[k]] Mᵀ = x[s][order[k]] R Mᵀ, since x[s] = x Rᵀ: it is
+    atom s[order[k]] under the map M Rᵀ.
+    """
+    permutation, turn = image
+    order = tuple(int(atom) for atom in permutation[list(change.order)])
+    return Change(change.name, change.kind, change.matrix @ turn.T, order)
+
+
+def judged_inputs(
+    reference: dict[str, Any], built: invariance.Inputs, change: Change
+) -> tuple[str, dict[str, float], list[int] | None]:
+    """Return the verdict, the gaps judged and the image's permutation, if one agrees.
+
+    The presentation's own atom map first, then each of the reference's images.
+    """
+    found = invariance.gaps(reference["inputs"], built, change)
+    if not invariance.failing(found):
+        return "same", found, None
+    for image in reference["images"]:
+        seen = invariance.gaps(reference["inputs"], built, image_of(change, image))
+        if not invariance.failing(seen):
+            return "image", seen, [int(atom) for atom in image[0]]
+    return "differs", found, None
+
+
 def presentation_row(
     gate: Gate, molecule: Molecule, change: Change, reference: dict[str, Any]
 ) -> dict[str, Any]:
@@ -169,28 +234,32 @@ def presentation_row(
         corrected = gate.corrected(molecule, change)
     except UNBUILT as error:
         return row | {"refused": f"{type(error).__name__}: {error}", "passed": False}
-    found = invariance.gaps(reference["inputs"], built, change)
+    verdict, found, image = judged_inputs(reference, built, change)
     bands = gate.bands(molecule, change, corrected)
     moved = [
         float(np.abs(here - there).max())
         for here, there in zip(bands, reference["bands"], strict=True)
     ]
-    failing = invariance.failing(found)
     return row | {
+        "input_verdict": verdict,
+        "image": image,
         "inputs": found,
-        "failing": failing,
+        "failing": invariance.failing(found),
         "seed_max_cm": max(moved[:-1]),
         "seed_mean_cm": moved[-1],
-        "passed": not failing and all(m <= BAND_TOLERANCE_CM for m in moved),  # NaN fails
+        # Written as "≤" over every band so that a NaN, which compares false, fails.
+        "passed": verdict != "differs" and all(m <= BAND_TOLERANCE_CM for m in moved),
     }
 
 
-def check_molecule(gate: Gate, molecule: Molecule) -> dict[str, Any]:
-    """Return every presentation of one molecule, judged."""
+def check_molecule(gate: Gate, stored: Molecule) -> dict[str, Any]:
+    """Return every presentation of one molecule, as the networks read it, judged."""
+    molecule = gate.as_judged(stored)
     graph = graph_of(molecule.smiles, molecule.geometry)
-    reference = {
+    reference: dict[str, Any] = {
         "inputs": gate.inputs(molecule.geometry, molecule.hessian),
         "bands": gate.bands(molecule, None, gate.corrected(molecule, None)),
+        "images": gate.images(molecule),
     }
     rows = [
         presentation_row(gate, molecule, change, reference)
@@ -204,6 +273,7 @@ def check_molecule(gate: Gate, molecule: Molecule) -> dict[str, Any]:
         "name": molecule.name,
         "smiles": molecule.smiles,
         "passed": all(row["passed"] for row in rows),
+        "symmetries": len(reference["images"]) + 1,
         "presentations": rows,
     }
 
@@ -227,7 +297,9 @@ def table(molecules: list[dict[str, Any]]) -> str:
             seed = max((row["seed_max_cm"] for row in measured), default=float("nan"))
             names = sorted({name for row in measured for name in row["failing"]})
             names += ["refused"] if len(measured) < len(rows) else []
+            images = sum(row.get("input_verdict") == "image" for row in rows)
             passed = f"{sum(row['passed'] for row in rows)}/{len(rows)}"
+            passed += f" ({images} as image)" if images else ""
             lines.append(
                 f"| {found['name']} ({found['id']}) | {kind} | {passed}"
                 f" | {mean:.3f} | {seed:.3f} | {', '.join(names) or '—'} |"
@@ -249,6 +321,7 @@ def record_of(gate: Gate, found: list[dict[str, Any]]) -> dict[str, Any]:
         "tensor_sha256": dict(gate.loaded.seed_sha256),
         "input_tolerance": invariance.INPUT_TOLERANCE,
         "band_tolerance_cm": BAND_TOLERANCE_CM,
+        "symmetrized_at_bohr": gate.settings.symmetrized_at_bohr,
         "commit": commit(),
         "molecules": found,
     }

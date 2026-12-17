@@ -10,11 +10,11 @@ from typing import TYPE_CHECKING
 import numpy as np
 import pytest
 
-from aromir import release
+from aromir import geometry, release, symmetry
 from aromir.molecule import Geometry
 from aromir.own_spread import Change
 
-from support import random_hessian
+from support import SYMMETRIZED, random_hessian, write_release
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -64,6 +64,14 @@ class Refusing:
 
 class Answering:
     """A gate that builds and corrects every presentation."""
+
+    def as_judged(self, molecule: object) -> object:
+        """Judge the molecule as it is."""
+        return molecule
+
+    def images(self, *_: object) -> list[object]:
+        """Accept no image."""
+        return []
 
     def corrected(self, *_: object) -> None:
         """Correct nothing the test looks at."""
@@ -147,3 +155,78 @@ def test_a_molecule_without_presentations_is_refused(
     monkeypatch.setattr(gate_script, "presentations", lambda *_: [])
     with pytest.raises(SystemExit, match="no presentation"):
         gate_script.check_molecule(Answering(), water(gate_script))
+
+
+NOISE_BOHR = 3e-4
+"""Below the symmetrization's tolerance: every symmetry of benzene is still found."""
+
+
+@pytest.fixture(scope="module")
+def noisy_benzene() -> Geometry:
+    exact = geometry.start_from_smiles("c1ccccc1")
+    noise = np.random.default_rng(3).uniform(-NOISE_BOHR, NOISE_BOHR, exact.coords_bohr.shape)
+    return Geometry(exact.symbols, exact.coords_bohr + noise)
+
+
+def test_an_image_is_the_same_presented_molecule(
+    gate_script: ModuleType, noisy_benzene: Geometry
+) -> None:
+    exact, maps = symmetry.symmetrized_geometry(noisy_benzene)
+    hessian = random_hessian(exact.n_atoms, seed=2)
+    order = tuple(int(k) for k in np.random.default_rng(4).permutation(exact.n_atoms))
+    turn = np.linalg.qr(np.random.default_rng(5).normal(size=(3, 3)))[0]
+    change = Change("listed and turned", "listing", turn, order)
+    presented, _ = change.apply(exact, hessian)
+    for image in maps:
+        seen, _ = gate_script.image_of(change, image).apply(exact, hessian)
+        # The maps hold on the centred molecule; the inputs compare centred positions.
+        gap = (seen.coords_bohr - seen.coords_bohr.mean(axis=0)) - (
+            presented.coords_bohr - presented.coords_bohr.mean(axis=0)
+        )
+        assert np.abs(gap).max() < 1e-8
+
+
+def test_inputs_that_differ_under_every_image_differ(
+    gate_script: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    second = (np.array([1, 0, 2]), np.eye(3))
+    accepted = {(1, 0, 2)}
+    monkeypatch.setattr(
+        gate_script.invariance,
+        "gaps",
+        lambda _reference, _built, change: {} if change.order in accepted else {"wilson_b": 1.0},
+    )
+    reference = {"inputs": None, "images": [second]}
+    assert gate_script.judged_inputs(reference, None, IDENTITY)[0::2] == ("image", [1, 0, 2])
+    accepted.clear()
+    verdict, found, image = gate_script.judged_inputs(reference, None, IDENTITY)
+    assert (verdict, image) == ("differs", None)
+    assert found == {"wilson_b": 1.0}
+
+
+def test_a_release_that_reads_molecules_as_they_are_judges_them_so(
+    gate_script: ModuleType,
+) -> None:
+    gate = gate_script.Gate(release.load(release.bundled()))
+    molecule = water(gate_script)
+    assert gate.as_judged(molecule) is molecule
+    assert gate.images(molecule) == []
+
+
+def test_a_symmetrized_release_passes_its_symmetric_copy_with_images(
+    gate_script: ModuleType, noisy_benzene: Geometry, tmp_path: Path
+) -> None:
+    gate = gate_script.Gate(release.load(write_release(tmp_path / "symmetric", inputs=SYMMETRIZED)))
+    stored = gate_script.Molecule(
+        "benzene", "benzene", "c1ccccc1", noisy_benzene, random_hessian(12, seed=6)
+    )
+    judged = gate.as_judged(stored)
+    exact, _ = symmetry.symmetrized_geometry(noisy_benzene)
+    np.testing.assert_allclose(judged.geometry.coords_bohr, exact.coords_bohr, atol=1e-12)
+    assert len(gate.images(judged)) == 23
+    found = gate_script.check_molecule(gate, stored)
+    rows = found["presentations"]
+    assert found["passed"], [row.get("failing") for row in rows if not row["passed"]]
+    assert found["symmetries"] == 24
+    assert any(row["input_verdict"] == "image" for row in rows)
+    assert "as image)" in gate_script.table([found])

@@ -13,10 +13,10 @@ from aromir.errors import RefusedError, SymmetryError
 from aromir.molecule import Geometry
 from aromir.network import convert, inputs, weights
 from aromir.network.inputs import InputSettings
-from aromir.network.primitives import PrimitiveSettings
 
 from support import (
     SMALL_ARCHITECTURE,
+    SYMMETRIZED,
     random_hessian,
     random_network,
     rotation_matrix,
@@ -27,12 +27,6 @@ from support import (
 if TYPE_CHECKING:
     from pathlib import Path
 
-SYMMETRIZED = InputSettings(
-    primitives=PrimitiveSettings(angle_choice="canonical_spatial", dihedral_encoding="cos"),
-    symmetrized_at_bohr=symmetry.SYMMETRIZE_TOL_BOHR,
-)
-"""v1.8's order-free primitives: under raw dihedrals a planar molecule's ±π dihedrals
-jump on the rounding a second average leaves, and the test would measure that."""
 NOISE_BOHR = 3e-4
 """Below the tolerance: noise of this size leaves every symmetry to be found."""
 
