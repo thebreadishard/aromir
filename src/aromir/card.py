@@ -436,6 +436,13 @@ def _architecture(release: Release) -> list[str]:
         )
         if on
     ]
+    rotations = (
+        "It is free of rotations and turns with the molecule only where no linear angle is "
+        "among the internal coordinates: see the limits above."
+        if inputs.primitives.linear_reference == "lab"
+        else "It is free of rotations and turns with the molecule: a linear angle is measured "
+        "in the molecule's own frame."
+    )
     return [
         "## What it is",
         "",
@@ -443,8 +450,7 @@ def _architecture(release: Release) -> list[str]:
             "An equivariant message-passing encoder (PaiNN type) over the atoms, and a head that "
             "predicts one number per pair of internal coordinates: an entry of ΔF. The Cartesian "
             "correction is ΔH = Bᵀ ΔF B with B the Wilson matrix, so it is symmetric and free "
-            "of translations. It is free of rotations and turns with the molecule only where "
-            "no linear angle is among the internal coordinates: see the limits above."
+            f"of translations. {rotations}"
         ),
         "",
         (

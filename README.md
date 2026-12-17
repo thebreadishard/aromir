@@ -261,8 +261,9 @@ apart by their distances to the others), `cos`-encoded dihedrals and every molec
 averaged over its symmetries before the network reads it (`aromir.symmetry`), the network
 gives one answer for every atom order of a molecule, up to the molecule's own symmetries.
 Release v1.8 is trained so, and `scripts/invariance_gate.py` passes it: on eleven
-registered molecules, every rotation, mirror image, swap of equivalent atoms and listing
-gives the same inputs, or those of a symmetry image, and the same bands to 0.01 cm⁻¹.
+registered molecules, every rotation, mirror image and swap of equivalent atoms (another
+listing, put into canonical order, is one of these) gives the same inputs, or those of a
+symmetry image, and the same bands to 0.01 cm⁻¹.
 v1.3, v1.4 and v1.5 were not trained with those settings.
 
 A checkpoint of the training code becomes weight files with

@@ -14,7 +14,7 @@ from aromir import geometry, release, symmetry
 from aromir.molecule import Geometry
 from aromir.own_spread import Change
 
-from support import SYMMETRIZED, random_hessian, write_release
+from support import SYMMETRIZED, random_hessian, stored_molecule, write_release
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -65,13 +65,9 @@ class Refusing:
 class Answering:
     """A gate that builds and corrects every presentation."""
 
-    def as_judged(self, molecule: object) -> object:
-        """Judge the molecule as it is."""
-        return molecule
-
-    def images(self, *_: object) -> list[object]:
-        """Accept no image."""
-        return []
+    def judged(self, molecule: object) -> tuple[object, list[object]]:
+        """Judge the molecule as it is, with no image."""
+        return molecule, []
 
     def corrected(self, *_: object) -> None:
         """Correct nothing the test looks at."""
@@ -94,6 +90,14 @@ class NanMean(Answering):
         return [np.array([0.0]), np.array([np.nan])]
 
 
+class MovedBands(Answering):
+    """A gate whose every band moved by 1 cm⁻¹."""
+
+    def bands(self, *_: object) -> list[np.ndarray]:
+        """Return a seed band and a mean band, both moved."""
+        return [np.array([1.0]), np.array([1.0])]
+
+
 class BrokenUndo(Answering):
     """A gate whose mapping back is faulty."""
 
@@ -114,7 +118,9 @@ def test_the_record_names_each_seeds_tensor_hash(gate_script: ModuleType) -> Non
 
 
 def test_a_presentation_the_networks_cannot_build_is_a_refused_row(gate_script: ModuleType) -> None:
-    row = gate_script.presentation_row(Refusing(), water(gate_script), IDENTITY, {})
+    row = gate_script.presentation_row(
+        Refusing(), water(gate_script), water(gate_script), IDENTITY, {}
+    )
     assert row["refused"] == "RuntimeError: no inputs"
     assert row["passed"] is False
 
@@ -128,13 +134,17 @@ def test_a_fault_in_the_gauge_code_raises(
 
     monkeypatch.setattr(gate_script.invariance, "gaps", broken)
     with pytest.raises(ValueError, match="broadcast"):
-        gate_script.presentation_row(Answering(), water(gate_script), IDENTITY, {"inputs": None})
+        gate_script.presentation_row(
+            Answering(), water(gate_script), water(gate_script), IDENTITY, {"inputs": None}
+        )
 
 
 def test_a_nan_band_fails(gate_script: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(gate_script.invariance, "gaps", lambda *_: {})
     reference = {"inputs": None, "bands": [np.array([0.0]), np.array([0.0])]}
-    row = gate_script.presentation_row(NanMean(), water(gate_script), IDENTITY, reference)
+    row = gate_script.presentation_row(
+        NanMean(), water(gate_script), water(gate_script), IDENTITY, reference
+    )
     assert row["passed"] is False
 
 
@@ -144,7 +154,9 @@ def test_a_fault_in_mapping_back_raises(
     monkeypatch.setattr(gate_script.invariance, "gaps", lambda *_: {})
     reference: dict[str, object] = {"inputs": None, "bands": []}
     with pytest.raises(RuntimeError, match="undo"):
-        gate_script.presentation_row(BrokenUndo(), water(gate_script), IDENTITY, reference)
+        gate_script.presentation_row(
+            BrokenUndo(), water(gate_script), water(gate_script), IDENTITY, reference
+        )
 
 
 def test_a_molecule_without_presentations_is_refused(
@@ -204,13 +216,33 @@ def test_inputs_that_differ_under_every_image_differ(
     assert found == {"wilson_b": 1.0}
 
 
+def test_an_image_whose_bands_moved_fails(
+    gate_script: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        gate_script.invariance,
+        "gaps",
+        lambda _reference, _built, change: {} if change.order == (1, 0, 2) else {"wilson_b": 1.0},
+    )
+    reference = {
+        "inputs": None,
+        "bands": [np.array([0.0]), np.array([0.0])],
+        "images": [(np.array([1, 0, 2]), np.eye(3))],
+    }
+    molecule = water(gate_script)
+    row = gate_script.presentation_row(MovedBands(), molecule, molecule, IDENTITY, reference)
+    assert row["input_verdict"] == "image"
+    assert row["passed"] is False
+
+
 def test_a_release_that_reads_molecules_as_they_are_judges_them_so(
     gate_script: ModuleType,
 ) -> None:
-    gate = gate_script.Gate(release.load(release.bundled()))
+    gate = gate_script.Gate(release.load(release.bundled().parent / "v1.5"))
     molecule = water(gate_script)
-    assert gate.as_judged(molecule) is molecule
-    assert gate.images(molecule) == []
+    judged, images = gate.judged(molecule)
+    assert judged is molecule
+    assert images == []
 
 
 def test_a_symmetrized_release_passes_its_symmetric_copy_with_images(
@@ -220,13 +252,34 @@ def test_a_symmetrized_release_passes_its_symmetric_copy_with_images(
     stored = gate_script.Molecule(
         "benzene", "benzene", "c1ccccc1", noisy_benzene, random_hessian(12, seed=6)
     )
-    judged = gate.as_judged(stored)
+    judged, images = gate.judged(stored)
     exact, _ = symmetry.symmetrized_geometry(noisy_benzene)
     np.testing.assert_allclose(judged.geometry.coords_bohr, exact.coords_bohr, atol=1e-12)
-    assert len(gate.images(judged)) == 23
+    assert len(images) == 23
     found = gate_script.check_molecule(gate, stored)
     rows = found["presentations"]
     assert found["passed"], [row.get("failing") for row in rows if not row["passed"]]
     assert found["symmetries"] == 24
     assert any(row["input_verdict"] == "image" for row in rows)
     assert "as image)" in gate_script.table([found])
+
+
+def test_the_gate_averages_a_molecule_once_as_the_pipeline_does(
+    gate_script: ModuleType, tmp_path: Path
+) -> None:
+    stored_biphenyl, _ = stored_molecule("biphenyl")
+    noise = np.random.default_rng(1).uniform(-1e-3, 1e-3, stored_biphenyl.coords_bohr.shape)
+    biphenyl = Geometry(stored_biphenyl.symbols, stored_biphenyl.coords_bohr + noise)
+    hessian = random_hessian(biphenyl.n_atoms, seed=7)
+    once, maps = symmetry.symmetrized_geometry(biphenyl)
+    _, again = symmetry.symmetrized_geometry(once)
+    assert (len(maps), len(again)) == (2, 4)  # a second search finds two maps more
+    loaded = release.load(write_release(tmp_path / "symmetric", inputs=SYMMETRIZED))
+    gate = gate_script.Gate(loaded)
+    stored = gate_script.Molecule("biphenyl", "biphenyl", "", biphenyl, hessian)
+    judged, images = gate.judged(stored)
+    assert len(images) == 1
+    np.testing.assert_allclose(judged.hessian, symmetry.symmetrized_hessian(hessian, maps))
+    np.testing.assert_array_equal(
+        gate.corrected(stored, None).mean, loaded.corrections(biphenyl, hessian).mean
+    )

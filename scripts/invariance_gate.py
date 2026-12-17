@@ -14,13 +14,14 @@ seed's corrected bands and the seeds' mean are compared, mapped back, to 0.01 cm
 presentation passes when both hold; the gate passes when every presentation of every
 molecule does, and the script exits 1 otherwise. No quantum chemistry is run.
 
-A release whose networks read symmetrized molecules is judged on what they read: each
-molecule's symmetric copy (``symmetry.symmetrized_molecule``), whose presentations stay
-exactly symmetric. A presentation of it may then give the inputs of the copy with its atoms
+A release whose networks read symmetrized molecules is judged as ``aromir spectrum`` uses
+it: the networks are given each presentation of the stored molecule and average it once, and
+the bands are those of the molecule averaged once (``symmetry.symmetrized_molecule``) with
+their correction. A presentation may then give the inputs of the averaged copy with its atoms
 mapped by one of the copy's own symmetries: an exactly symmetric atom gets what its partner
 got, and the bands are the same. Such a presentation is an image and passes on its inputs:
 when they differ under the presentation's own atom map, they are compared again under each
-symmetry of the copy, and only inputs that differ under all of them differ (the verdict
+map the averaging found, and only inputs that differ under all of them differ (the verdict
 ``same``, ``image`` or ``differs``, as the training project's gate gives it).
 """
 
@@ -138,26 +139,24 @@ class Gate:
         self.settings = settings.pop()
         self.parity_odd, self.sign_carrier = heads.pop()
 
-    def as_judged(self, molecule: Molecule) -> Molecule:
-        """Return the molecule the networks read: its symmetric copy if they read those."""
-        if self.settings.symmetrized_at_bohr is None:
-            return molecule
-        geometry, hessian = symmetry.symmetrized_molecule(molecule.geometry, molecule.hessian)
-        return replace(molecule, geometry=geometry, hessian=hessian)
+    def judged(self, stored: Molecule) -> tuple[Molecule, list[Map]]:
+        """Return the molecule whose bands are printed and the images its inputs may take.
 
-    def images(self, judged: Molecule) -> list[Map]:
-        """Return the symmetries a presentation's inputs may be an image under.
-
-        For networks that read symmetrized molecules, every map of the symmetric copy's group
-        but the identity (a planar copy's reflection in its plane included); they carry the
-        copy onto itself exactly. None for other networks: a near-symmetry of a stored
-        geometry gives inputs that differ, as it should.
+        For networks that read symmetrized molecules: the stored molecule averaged once, as
+        ``pipeline.as_read`` averages it, and every map that averaging found but the identity
+        (a planar molecule's reflection in its plane included), which carry the averaged
+        copy onto itself exactly. The maps are not searched again on the copy, where a
+        near-symmetry can become one more map. For other networks the stored molecule and
+        no image: a near-symmetry of a stored geometry gives inputs that differ, as it should.
         """
         if self.settings.symmetrized_at_bohr is None:
-            return []
-        _, maps = symmetry.symmetrized_geometry(judged.geometry)
-        identity = np.arange(judged.geometry.n_atoms)
-        return [
+            return stored, []
+        geometry, maps = symmetry.symmetrized_geometry(stored.geometry)
+        averaged = replace(
+            stored, geometry=geometry, hessian=symmetry.symmetrized_hessian(stored.hessian, maps)
+        )
+        identity = np.arange(stored.geometry.n_atoms)
+        return averaged, [
             (permutation, turn)
             for permutation, turn in maps
             if not (
@@ -223,19 +222,23 @@ def judged_inputs(
 
 
 def presentation_row(
-    gate: Gate, molecule: Molecule, change: Change, reference: dict[str, Any]
+    gate: Gate, stored: Molecule, judged: Molecule, change: Change, reference: dict[str, Any]
 ) -> dict[str, Any]:
-    """Return one presentation's input gaps, band changes and verdict."""
+    """Return one presentation's input gaps, band changes and verdict.
+
+    The networks read the stored molecule as ``change`` presents it; its correction, mapped
+    back, is added to the judged molecule, whose bands the pipeline prints.
+    """
     row: dict[str, Any] = change.record()
     # Only building and correcting may refuse, as in the own-spread check; a fault in the
     # gauge code must raise, not pass for a molecule the networks declined.
     try:
-        built = gate.inputs(*change.apply(molecule.geometry, molecule.hessian))
-        corrected = gate.corrected(molecule, change)
+        built = gate.inputs(*change.apply(stored.geometry, stored.hessian))
+        corrected = gate.corrected(stored, change)
     except UNBUILT as error:
         return row | {"refused": f"{type(error).__name__}: {error}", "passed": False}
     verdict, found, image = judged_inputs(reference, built, change)
-    bands = gate.bands(molecule, change, corrected)
+    bands = gate.bands(judged, change, corrected)
     moved = [
         float(np.abs(here - there).max())
         for here, there in zip(bands, reference["bands"], strict=True)
@@ -253,25 +256,25 @@ def presentation_row(
 
 
 def check_molecule(gate: Gate, stored: Molecule) -> dict[str, Any]:
-    """Return every presentation of one molecule, as the networks read it, judged."""
-    molecule = gate.as_judged(stored)
-    graph = graph_of(molecule.smiles, molecule.geometry)
+    """Return every presentation of one molecule, judged as the pipeline uses the networks."""
+    judged, images = gate.judged(stored)
+    graph = graph_of(stored.smiles, stored.geometry)
     reference: dict[str, Any] = {
-        "inputs": gate.inputs(molecule.geometry, molecule.hessian),
-        "bands": gate.bands(molecule, None, gate.corrected(molecule, None)),
-        "images": gate.images(molecule),
+        "inputs": gate.inputs(stored.geometry, stored.hessian),
+        "bands": gate.bands(judged, None, gate.corrected(stored, None)),
+        "images": images,
     }
     rows = [
-        presentation_row(gate, molecule, change, reference)
+        presentation_row(gate, stored, judged, change, reference)
         for change in presentations(graph, skeleton_symmetries(graph))
     ]
     if not rows:
-        msg = f"{molecule.corpus_id} ({molecule.name}) has no presentation to judge"
+        msg = f"{stored.corpus_id} ({stored.name}) has no presentation to judge"
         raise SystemExit(msg)
     return {
-        "id": molecule.corpus_id,
-        "name": molecule.name,
-        "smiles": molecule.smiles,
+        "id": stored.corpus_id,
+        "name": stored.name,
+        "smiles": stored.smiles,
         "passed": all(row["passed"] for row in rows),
         "symmetries": len(reference["images"]) + 1,
         "presentations": rows,

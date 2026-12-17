@@ -75,7 +75,7 @@ Sources: every error in this record: `aromir evaluate` with the measurement netw
 
 ## What it is
 
-An equivariant message-passing encoder (PaiNN type) over the atoms, and a head that predicts one number per pair of internal coordinates: an entry of ΔF. The Cartesian correction is ΔH = Bᵀ ΔF B with B the Wilson matrix, so it is symmetric and free of translations. It is free of rotations and turns with the molecule only where no linear angle is among the internal coordinates: see the limits above.
+An equivariant message-passing encoder (PaiNN type) over the atoms, and a head that predicts one number per pair of internal coordinates: an entry of ΔF. The Cartesian correction is ΔH = Bᵀ ΔF B with B the Wilson matrix, so it is symmetric and free of translations. It is free of rotations and turns with the molecule: a linear angle is measured in the molecule's own frame.
 
 - Encoder: 4 blocks, 64 scalar and 64 vector channels, sum pooling.
 - Head: hidden width 512, with the pair features, a learned share of the low level's own force constant, the sign carrier.
