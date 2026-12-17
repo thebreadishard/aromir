@@ -47,7 +47,7 @@ from aromir.errors import AnotherMoleculeError, AromirError, NotAMinimumError, R
 from aromir.molecule import Geometry
 
 if TYPE_CHECKING:
-    from aromir.release import Release
+    from aromir.release import Corrections, Release
 
 GEOMETRY_FILE: Final = "geometry.json"
 LOW_LEVEL_FILE: Final = "lowlevel.npz"
@@ -835,6 +835,26 @@ def as_read(
     return symmetry.symmetrized_low_level(minimum, low)
 
 
+def corrected(
+    minimum: Geometry, computed: lowlevel.LowLevel, release: Release
+) -> tuple[Geometry, lowlevel.LowLevel, symmetry.Symmetrization | None, Corrections]:
+    """Return the molecule as the networks read it (``as_read``) and their correction of it.
+
+    The networks are given the computed molecule, which they average themselves
+    (``inputs.build``): once, over the same maps as ``as_read``, as the trainer and module
+    08 average a molecule once. Given the averaged molecule they would average it again,
+    and on a noisy geometry the second search can find symmetries the first did not (a
+    biphenyl 1e-3 bohr off D2: two maps, then four), so they would read another molecule.
+
+    Raises:
+        SymmetryError: The networks read symmetrized molecules and this one cannot be
+            symmetrized.
+    """
+    molecule, low, symmetrization = as_read(minimum, computed, release)
+    as_trained = computed.as_trained(soft_modes_measured=release.training.soft_mode_repair)
+    return molecule, low, symmetrization, release.corrections(minimum, as_trained)
+
+
 def run_spectrum(request: Request, release: Release) -> dict[str, Any]:
     """Compute a molecule's corrected spectrum and certificate and write its result folder.
 
@@ -866,10 +886,8 @@ def run_spectrum(request: Request, release: Release) -> dict[str, Any]:
     )
     folder, state = _open_folder(request.out, _asked("spectrum", admitted, start))
     launched = records.provenance()
-    optimised, low = _compute(admitted.smiles, start, folder, state, request.resources)
-    molecule, low, symmetrization = as_read(optimised.geometry, low, release)
-    as_trained = low.as_trained(soft_modes_measured=release.training.soft_mode_repair)
-    corrections = release.corrections(molecule, as_trained)
+    optimised, computed = _compute(admitted.smiles, start, folder, state, request.resources)
+    molecule, low, symmetrization, corrections = corrected(optimised.geometry, computed, release)
     records.write_arrays(
         folder / CORRECTION_FILE,
         {"mean": corrections.mean, "per_seed": np.stack(corrections.per_seed)},

@@ -11,7 +11,7 @@ from pydantic import ValidationError
 from aromir import geometry, lowlevel, pipeline, release, response, symmetry
 from aromir.errors import RefusedError, SymmetryError
 from aromir.molecule import Geometry
-from aromir.network import convert, weights
+from aromir.network import convert, inputs, weights
 from aromir.network.inputs import InputSettings
 from aromir.network.primitives import PrimitiveSettings
 
@@ -211,6 +211,36 @@ def test_networks_that_read_symmetrized_molecules_correct_the_average(
     given = symmetric_release.corrections(benzene, hessian).mean
     expected = symmetric_release.corrections(averaged, average_hessian).mean
     np.testing.assert_allclose(given, expected, atol=1e-9 * np.abs(expected).max())
+
+
+def noisy_biphenyl() -> Geometry:
+    """Return the stored biphenyl 1e-3 bohr off D2, where one search finds two maps of four."""
+    biphenyl, _hessian = stored_molecule("biphenyl")
+    noise = np.random.default_rng(1).uniform(-1e-3, 1e-3, biphenyl.coords_bohr.shape)
+    return Geometry(biphenyl.symbols, biphenyl.coords_bohr + noise)
+
+
+def test_the_networks_average_the_computed_molecule_once(
+    symmetric_release: release.Release,
+) -> None:
+    computed = noisy_biphenyl()
+    once, maps = symmetry.symmetrized_geometry(computed)
+    _twice, more = symmetry.symmetrized_geometry(once)
+    assert (len(maps), len(more)) == (2, 4), "the test needs a molecule that gains maps"
+    low = low_level(computed, seed=10)
+    hessian = low.analytic_hessian
+    assert hessian is not None
+    molecule, symmetric, record, corrections = pipeline.corrected(computed, low, symmetric_release)
+    assert record is not None
+    assert record.n_maps == 2
+    np.testing.assert_array_equal(molecule.coords_bohr, once.coords_bohr)
+    built = inputs.build(computed, hessian, symmetric_release.recipes[0].inputs)
+    expected = np.mean(
+        [weights.correction(network, built) for network in symmetric_release.networks], axis=0
+    )
+    np.testing.assert_array_equal(corrections.mean, expected)
+    again = symmetric_release.corrections(molecule, symmetric.as_trained(soft_modes_measured=False))
+    assert np.abs(again.mean - expected).max() > 1e-6 * np.abs(expected).max()
 
 
 def test_the_pipeline_reads_the_molecule_as_the_release_does(

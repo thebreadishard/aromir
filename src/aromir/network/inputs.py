@@ -100,8 +100,11 @@ def build(geometry: Geometry, hessian: FloatArray, settings: InputSettings) -> N
 
     Under settings that read symmetrized molecules the geometry and the Hessian are first
     averaged over the molecule's symmetries; the inputs, and the ΔH the network makes of
-    them, then belong to the averaged geometry. Averaging a molecule that is symmetric
-    already moves it by rounding only.
+    them, then belong to the averaged geometry. A molecule is to be averaged once: an
+    averaged molecule averaged again can gain symmetries its first search missed. The
+    trainer averaged the Hessian projected at the computed geometry and did not project
+    again; this projects the averaged Hessian at the averaged geometry, which differs by
+    under 1e-7 of ΔH at 1e-3 bohr of asymmetry (the review of 17 December 2026).
 
     Args:
         geometry: The optimised geometry.
