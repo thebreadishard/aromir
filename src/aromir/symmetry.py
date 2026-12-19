@@ -11,8 +11,9 @@ this way (``InputSettings.symmetrized_at_bohr``) read every molecule averaged th
 A symmetry here is a permutation s of like atoms with an orthogonal map R, x[s] = x Rᵀ in
 centred coordinates, that keeps every interatomic distance to a tolerance. A planar
 molecule has two maps per permutation, R and R σ with σ the reflection through its plane,
-and both are taken: the set is then a group, which an average needs to be exactly
-invariant. The geometry, the Hessian and the dipole derivatives are averaged over the same
+and both are taken, and the permutations found are completed to the group they
+generate: the set is then a group, which an average needs to be exactly invariant.
+The geometry, the Hessian and the dipole derivatives are averaged over the same
 maps; the energy and the response's checks are the computation's and stay as they are.
 
 The same arithmetic as the trainer's (module 05's ``molecular_symmetry``), so that a
@@ -121,6 +122,35 @@ def distance_symmetries(
     return found
 
 
+def generated_group(permutations: list[NDArray[np.int64]]) -> list[NDArray[np.int64]]:
+    """Return the permutations with every composition of them added: the group they generate.
+
+    A search to a tolerance can keep s and t and lose their composition, whose distances
+    may miss by up to twice the tolerance; an average over a set that is not a group is
+    not a projection, and a second average could move the molecule again. The given
+    permutations come first, in their order; one already closed set is returned as it is.
+
+    Raises:
+        SymmetryError: The group has more than ``MAX_IMAGES`` elements.
+    """
+    group = list(permutations)
+    seen = {p.tobytes() for p in group}
+    for member in group:  # the list grows while it is read: each new member is composed in turn
+        for generator in permutations:
+            product = member[generator]
+            if product.tobytes() in seen:
+                continue
+            if len(group) >= MAX_IMAGES:
+                msg = (
+                    f"the symmetries generate more than {MAX_IMAGES} permutations: "
+                    "not searched further"
+                )
+                raise SymmetryError(msg)
+            seen.add(product.tobytes())
+            group.append(product)
+    return group
+
+
 def orthogonal_map(x: FloatArray, permutation: NDArray[np.int64]) -> FloatArray:
     """Return the least-squares orthogonal R with x[s] ≈ x Rᵀ (x centred)."""
     left, _values, right = np.linalg.svd(x.T @ x[permutation])
@@ -174,7 +204,7 @@ def symmetrized_geometry(
     x = geometry.coords_bohr
     centre = x.mean(axis=0)
     y = x - centre
-    permutations = distance_symmetries(geometry.symbols, y, tol)
+    permutations = generated_group(distance_symmetries(geometry.symbols, y, tol))
     moved = np.inf
     for _sweep in range(MAX_SWEEPS):
         averaged = np.mean([y[s] @ turn for s, turn in group_maps(y, permutations, tol)], axis=0)

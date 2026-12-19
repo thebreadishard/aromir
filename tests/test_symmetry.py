@@ -253,3 +253,35 @@ def test_the_pipeline_reads_the_molecule_as_the_release_does(
     as_computed = release.load(write_release(tmp_path / "as_computed"))
     assert not as_computed.reads_symmetrized
     assert pipeline.as_read(benzene, low, as_computed) == (benzene, low, None)
+
+
+def test_a_closed_set_of_permutations_is_its_own_group(benzene: Geometry) -> None:
+    centred = benzene.coords_bohr - benzene.coords_bohr.mean(axis=0)
+    found = symmetry.distance_symmetries(benzene.symbols, centred, symmetry.SYMMETRIZE_TOL_BOHR)
+    group = symmetry.generated_group(found)
+    assert [p.tolist() for p in group] == [p.tolist() for p in found]
+
+
+def test_a_set_that_misses_a_composition_is_completed_to_its_group() -> None:
+    identity, turn = np.arange(3), np.array([1, 2, 0])
+    assert sorted(p.tolist() for p in symmetry.generated_group([identity, turn])) == [
+        [0, 1, 2],
+        [1, 2, 0],
+        [2, 0, 1],
+    ]
+    swaps = [np.arange(3), np.array([1, 0, 2]), np.array([0, 2, 1])]
+    assert len(symmetry.generated_group(swaps)) == 6
+
+
+def test_a_group_past_the_image_limit_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(symmetry, "MAX_IMAGES", 2)
+    with pytest.raises(SymmetryError, match="more than 2 permutations"):
+        symmetry.generated_group([np.arange(3), np.array([1, 2, 0])])
+
+
+def test_the_hessian_average_is_a_projection(benzene: Geometry) -> None:
+    rng = np.random.default_rng(426)
+    noisy = rng.normal(size=(3 * benzene.n_atoms, 3 * benzene.n_atoms))
+    _, maps = symmetry.symmetrized_geometry(benzene)
+    once = symmetry.symmetrized_hessian(noisy + noisy.T, maps)
+    np.testing.assert_allclose(symmetry.symmetrized_hessian(once, maps), once, atol=1e-12)
