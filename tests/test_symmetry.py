@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -286,12 +287,28 @@ def test_a_group_past_the_image_limit_is_refused(monkeypatch: pytest.MonkeyPatch
         symmetry.generated_group([np.arange(3), np.array([1, 2, 0])])
 
 
-def test_the_hessian_average_is_a_projection(benzene: Geometry) -> None:
-    rng = np.random.default_rng(426)
-    noisy = rng.normal(size=(3 * benzene.n_atoms, 3 * benzene.n_atoms))
-    _, maps = symmetry.symmetrized_geometry(benzene)
-    once = symmetry.symmetrized_hessian(noisy + noisy.T, maps)
-    np.testing.assert_allclose(symmetry.symmetrized_hessian(once, maps), once, atol=1e-12)
+def test_an_open_set_of_symmetries_is_averaged_over_its_whole_group(
+    benzene: Geometry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    centred = benzene.coords_bohr - benzene.coords_bohr.mean(axis=0)
+    found = symmetry.distance_symmetries(benzene.symbols, centred, symmetry.SYMMETRIZE_TOL_BOHR)
+    generators = next(
+        [found[0], a, b]
+        for a, b in itertools.combinations(found[1:], 2)
+        if len(symmetry.generated_group([found[0], a, b])) == len(found)
+    )
+    monkeypatch.setattr(symmetry, "distance_symmetries", lambda *_args: generators)
+    _averaged, maps = symmetry.symmetrized_geometry(benzene)
+    assert len(maps) == 2 * len(found) == 24
+    once = symmetry.symmetrized_hessian(random_hessian(benzene.n_atoms, seed=426), maps)
+    np.testing.assert_allclose(
+        symmetry.symmetrized_hessian(once, maps), once, atol=1e-12 * np.abs(once).max()
+    )
+
+
+def test_permutations_of_another_integer_type_are_one_group() -> None:
+    turn = np.array([1, 2, 0], dtype=np.int32)
+    assert len(symmetry.generated_group([np.arange(3), turn])) == 3
 
 
 def test_each_seeds_correction_is_symmetric_on_a_symmetric_molecule(

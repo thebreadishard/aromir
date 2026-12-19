@@ -126,17 +126,24 @@ def generated_group(permutations: list[NDArray[np.int64]]) -> list[NDArray[np.in
     """Return the permutations with every composition of them added: the group they generate.
 
     A search to a tolerance can keep s and t and lose their composition, whose distances
-    may miss by up to twice the tolerance; an average over a set that is not a group is
-    not a projection, and a second average could move the molecule again. The given
-    permutations come first, in their order; one already closed set is returned as it is.
+    may miss by more than the tolerance (up to the sum of its factors' misses). An
+    average over a set that is not a group is not a projection: a Hessian averaged twice
+    over it would change again. The geometry is averaged until it stops moving and lands
+    on the group's symmetric geometry either way; the Hessian and the dipole derivatives
+    are averaged once, and need the group. The given permutations come first, in their
+    order, as int64; a closed set is returned as it is.
 
     Raises:
         SymmetryError: The group has more than ``MAX_IMAGES`` elements.
     """
-    group = list(permutations)
+    generators = [np.asarray(p, dtype=np.int64) for p in permutations]
+    if len(generators) > MAX_IMAGES:
+        msg = f"{len(generators)} symmetries given, more than {MAX_IMAGES}: not searched further"
+        raise SymmetryError(msg)
+    group = list(generators)
     seen = {p.tobytes() for p in group}
     for member in group:  # the list grows while it is read: each new member is composed in turn
-        for generator in permutations:
+        for generator in generators:
             product = member[generator]
             if product.tobytes() in seen:
                 continue
