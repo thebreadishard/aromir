@@ -23,7 +23,7 @@ molecule averaged here is the one the networks were trained on.
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Any, Final
 
 import numpy as np
 
@@ -124,7 +124,9 @@ def distance_symmetries(
     return found
 
 
-def generated_group(permutations: list[NDArray[np.int64]]) -> list[NDArray[np.int64]]:
+def generated_group(
+    permutations: Sequence[NDArray[np.integer[Any]]],
+) -> list[NDArray[np.int64]]:
     """Return the permutations with every composition of them added: the group they generate.
 
     A search to a tolerance can keep s and t and lose their composition, whose distances
