@@ -24,11 +24,10 @@ pipeline's soft-mode repair gives the networks the analytic Hessian and prints t
 repaired one, it judges the networks on the analytic one only. A presentation may then give
 the inputs of the averaged copy with its atoms mapped by one of the copy's own symmetries:
 an exactly symmetric atom gets what its partner got, and the bands are the same. Such a
-presentation is an image and
-passes on its inputs: when they differ under the presentation's own atom map, they are
-compared again under each map the averaging found, and only inputs that differ under all
-of them differ (the verdict ``same``, ``image`` or ``differs``, as the training
-project's gate gives it).
+presentation is an image and passes on its inputs: when they differ under the presentation's
+own atom map, they are compared again under each map the averaging found, and only inputs
+that differ under all of them differ (the verdict ``same``, ``image`` or ``differs``, as
+the training project's gate gives it).
 """
 
 from __future__ import annotations
