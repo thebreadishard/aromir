@@ -11,8 +11,9 @@ this way (``InputSettings.symmetrized_at_bohr``) read every molecule averaged th
 A symmetry here is a permutation s of like atoms with an orthogonal map R, x[s] = x Rᵀ in
 centred coordinates, that keeps every interatomic distance to a tolerance. A planar
 molecule has two maps per permutation, R and R σ with σ the reflection through its plane,
-and both are taken: the set is then a group, which an average needs to be exactly
-invariant. The geometry, the Hessian and the dipole derivatives are averaged over the same
+and both are taken, and the permutations found are completed to the group they
+generate: the set is then a group, which an average needs to be exactly invariant.
+The geometry, the Hessian and the dipole derivatives are averaged over the same
 maps; the energy and the response's checks are the computation's and stay as they are.
 
 The same arithmetic as the trainer's (module 05's ``molecular_symmetry``), so that a
@@ -22,13 +23,15 @@ molecule averaged here is the one the networks were trained on.
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Any, Final
 
 import numpy as np
 
 from aromir.errors import SymmetryError
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from numpy.typing import NDArray
 
     from aromir.lowlevel import LowLevel
@@ -121,6 +124,44 @@ def distance_symmetries(
     return found
 
 
+def generated_group(
+    permutations: Sequence[NDArray[np.integer[Any]]],
+) -> list[NDArray[np.int64]]:
+    """Return the permutations with every composition of them added: the group they generate.
+
+    A search to a tolerance can keep s and t and lose their composition, whose distances
+    may miss by more than the tolerance (up to the sum of its factors' misses). An
+    average over a set that is not a group is not a projection: a Hessian averaged twice
+    over it would change again. The geometry is averaged until it stops moving and lands
+    on the group's symmetric geometry either way; the Hessian and the dipole derivatives
+    are averaged once, and need the group. The given permutations come first, in their
+    order, as int64; a closed set is returned as it is.
+
+    Raises:
+        SymmetryError: The group has more than ``MAX_IMAGES`` elements.
+    """
+    generators = [np.asarray(p, dtype=np.int64) for p in permutations]
+    if len(generators) > MAX_IMAGES:
+        msg = f"{len(generators)} symmetries given, more than {MAX_IMAGES}: not searched further"
+        raise SymmetryError(msg)
+    group = list(generators)
+    seen = {p.tobytes() for p in group}
+    for member in group:  # the list grows while it is read: each new member is composed in turn
+        for generator in generators:
+            product = member[generator]
+            if product.tobytes() in seen:
+                continue
+            if len(group) >= MAX_IMAGES:
+                msg = (
+                    f"the symmetries generate more than {MAX_IMAGES} permutations: "
+                    "not searched further"
+                )
+                raise SymmetryError(msg)
+            seen.add(product.tobytes())
+            group.append(product)
+    return group
+
+
 def orthogonal_map(x: FloatArray, permutation: NDArray[np.int64]) -> FloatArray:
     """Return the least-squares orthogonal R with x[s] ≈ x Rᵀ (x centred)."""
     left, _values, right = np.linalg.svd(x.T @ x[permutation])
@@ -174,7 +215,7 @@ def symmetrized_geometry(
     x = geometry.coords_bohr
     centre = x.mean(axis=0)
     y = x - centre
-    permutations = distance_symmetries(geometry.symbols, y, tol)
+    permutations = generated_group(distance_symmetries(geometry.symbols, y, tol))
     moved = np.inf
     for _sweep in range(MAX_SWEEPS):
         averaged = np.mean([y[s] @ turn for s, turn in group_maps(y, permutations, tol)], axis=0)
@@ -195,16 +236,26 @@ def symmetrized_geometry(
     return type(geometry)(geometry.symbols, y + centre), maps
 
 
+def _require_maps(maps: Sequence[Map]) -> None:
+    if not maps:
+        msg = "an average over no symmetry maps is not defined; the identity is always one"
+        raise ValueError(msg)
+
+
 def _cartesian_index(permutation: NDArray[np.int64]) -> NDArray[np.int64]:
     """Return the Cartesian coordinate indices of the atoms in the order of a permutation."""
     return (3 * permutation[:, None] + np.arange(3)[None, :]).ravel()
 
 
-def symmetrized_hessian(hessian: FloatArray, maps: list[Map]) -> FloatArray:
+def symmetrized_hessian(hessian: FloatArray, maps: Sequence[Map]) -> FloatArray:
     """Return a Cartesian Hessian (3N, 3N) averaged over the maps.
 
     Each term is the Hessian read in an image's atom labels and turned back.
+
+    Raises:
+        ValueError: No maps are given: an average over none is not defined.
     """
+    _require_maps(maps)
     n_atoms = hessian.shape[0] // 3
     terms = []
     for permutation, turn in maps:
@@ -214,11 +265,15 @@ def symmetrized_hessian(hessian: FloatArray, maps: list[Map]) -> FloatArray:
     return np.asarray(np.mean(terms, axis=0), dtype=float)
 
 
-def symmetrized_polar(polar_tensor: FloatArray, maps: list[Map]) -> FloatArray:
+def symmetrized_polar(polar_tensor: FloatArray, maps: Sequence[Map]) -> FloatArray:
     """Return an atomic polar tensor (3, 3N), dμ/dx, averaged over the maps.
 
     The dipole turns with R as a coordinate does.
+
+    Raises:
+        ValueError: No maps are given: an average over none is not defined.
     """
+    _require_maps(maps)
     n_atoms = polar_tensor.shape[1] // 3
     terms = []
     for permutation, turn in maps:

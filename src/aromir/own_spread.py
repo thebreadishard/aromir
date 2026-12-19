@@ -2,7 +2,10 @@
 
 The network's answer is not yet invariant: a molecule turned in space, its mirror image or
 its atoms listed in another order can get other corrected positions (a sign of the
-network's internal coordinates that the molecule does not fix). A release's invariance
+network's internal coordinates that the molecule does not fix). Under a release that
+averages each correction over the molecule's symmetries, a presentation that is a
+symmetry image of the molecule gets the same answer by construction; the spread then
+measures the printed product, not the network's own equivariance. A release's invariance
 record measures that on a handful of molecules; this module measures it on the molecule
 at hand, so that each band's licence can rest on its own number. No quantum chemistry is
 run: each presentation is the molecule's optimised geometry and the Hessian the networks

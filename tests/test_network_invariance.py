@@ -8,6 +8,7 @@ the swap of the hydrogens pass.
 from __future__ import annotations
 
 import dataclasses
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -312,7 +313,7 @@ def test_force_constant_inputs_unsign_only_mixed_pairs() -> None:
     odd = torch.tensor([True, False, False])
     force = torch.tensor([[1.0, -2.0, -3.0], [-2.0, 4.0, -5.0], [-3.0, -5.0, 6.0]])
     pairs = torch.tensor([[0, 1], [0, 2], [1, 2]])
-    fake = type(built)(**(vars(built) | {"odd": odd, "force_constants": force, "pairs": pairs}))
+    fake = replace(built, odd=odd, force_constants=force, pairs=pairs)
     signed = force_constant_inputs(fake, parity_odd=False)[:, 0].numpy()
     unsigned = force_constant_inputs(fake, parity_odd=True)[:, 0].numpy()
     np.testing.assert_array_equal(signed, [-2.0, -3.0, -5.0])

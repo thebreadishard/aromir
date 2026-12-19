@@ -13,7 +13,12 @@ from aromir.network import graph, primitives
 from aromir.network import pattern as pair_pattern
 from aromir.network.pattern import Pattern
 from aromir.network.primitives import PrimitiveSettings
-from aromir.symmetry import SYMMETRIZE_TOL_BOHR, symmetrized_molecule
+from aromir.symmetry import (
+    SYMMETRIZE_TOL_BOHR,
+    Map,
+    symmetrized_geometry,
+    symmetrized_hessian,
+)
 from aromir.vibrations import project_rigid_motions
 
 if TYPE_CHECKING:
@@ -65,6 +70,9 @@ class NetworkInputs:
         pool: (K, N); row k averages over the atoms of primitive k.
         odd: (K,) bool, the parity-odd primitives; empty unless the settings ask for parity.
         sines: (K,) sin(value) of the odd primitives; empty likewise.
+        symmetry_maps: The maps (s, R) the molecule was averaged over, on the averaged
+            geometry centred, x[s] = x Rᵀ; empty when the settings read the molecule as
+            computed.
     """
 
     atomic_numbers: Tensor
@@ -79,6 +87,7 @@ class NetworkInputs:
     pool: Tensor
     odd: Tensor
     sines: Tensor
+    symmetry_maps: tuple[Map, ...]
 
 
 def _float(array: FloatArray) -> Tensor:
@@ -115,8 +124,10 @@ def build(geometry: Geometry, hessian: FloatArray, settings: InputSettings) -> N
         SymmetryError: The settings read symmetrized molecules and this one cannot be
             symmetrized.
     """
+    maps: list[Map] = []
     if settings.symmetrized_at_bohr is not None:
-        geometry, hessian = symmetrized_molecule(geometry, hessian)
+        geometry, maps = symmetrized_geometry(geometry)
+        hessian = symmetrized_hessian(hessian, maps)
     projected = project_rigid_motions(hessian, geometry)
     built = primitives.build(geometry, settings.primitives)
     force_constants = primitives.internal_force_constants(projected, built.wilson_b)
@@ -138,4 +149,5 @@ def build(geometry: Geometry, hessian: FloatArray, settings: InputSettings) -> N
         pool=_pool_matrix(built),
         odd=torch.as_tensor(odd),
         sines=_float(sines),
+        symmetry_maps=tuple(maps),
     )

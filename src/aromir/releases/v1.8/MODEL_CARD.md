@@ -79,7 +79,7 @@ An equivariant message-passing encoder (PaiNN type) over the atoms, and a head t
 
 - Encoder: 4 blocks, 64 scalar and 64 vector channels, sum pooling.
 - Head: hidden width 512, with the pair features, a learned share of the low level's own force constant, the sign carrier.
-- Pair pattern f; primitives by the canonical_spatial angle choice, dihedrals cos, linear reference molecule, sign-free pair features; every molecule averaged over its symmetries found to 0.003 bohr.
+- Pair pattern f; primitives by the canonical_spatial angle choice, dihedrals cos, linear reference molecule, sign-free pair features; every molecule, and each seed's correction of it, averaged over its symmetries found to 0.003 bohr.
 - 606,082 parameters per seed.
 
 ## Files

@@ -56,6 +56,7 @@ from aromir.constants import ELEMENTS
 from aromir.errors import RefusedError
 from aromir.families import FAMILIES, Family
 from aromir.network import inputs, weights
+from aromir.symmetry import symmetrized_hessian
 
 if TYPE_CHECKING:
     from aromir.molecule import FloatArray, Geometry
@@ -808,15 +809,28 @@ class Release:
         """Return every seed's ΔH for a molecule, and their mean.
 
         Networks that read symmetrized molecules get the molecule averaged over its
-        symmetries (``inputs.build``), and their ΔH belongs to that geometry.
+        symmetries (``inputs.build``), and their ΔH belongs to that geometry. Each
+        seed's ΔH is averaged over the same maps: the inputs of a symmetric molecule
+        are an image of themselves under each map, but the network is not equivariant
+        under them (sign and tie choices inside the head), so without the average a
+        degenerate pair of modes prints as two bands (benzene, v1.8: up to 0.36 cm⁻¹
+        apart).
 
         Raises:
             SymmetryError: The networks read symmetrized molecules and this one cannot be
                 symmetrized.
         """
         built = inputs.build(geometry, hessian, self.recipes[0].inputs)
-        per_seed = tuple(weights.correction(network, built) for network in self.networks)
+        per_seed = tuple(_seed_correction(network, built) for network in self.networks)
         return Corrections(np.mean(per_seed, axis=0), per_seed)
+
+
+def _seed_correction(network: DeltaHessianNetwork, built: inputs.NetworkInputs) -> FloatArray:
+    """Return one seed's ΔH, averaged over the maps the molecule was averaged over."""
+    delta = weights.correction(network, built)
+    if not built.symmetry_maps:
+        return delta
+    return symmetrized_hessian(delta, built.symmetry_maps)
 
 
 def _reasons_to_refuse(

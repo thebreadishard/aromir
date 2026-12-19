@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import itertools
 from typing import TYPE_CHECKING
 
 import numpy as np
 import pytest
 from pydantic import ValidationError
 
-from aromir import geometry, lowlevel, pipeline, release, response, symmetry
+from aromir import geometry, lowlevel, pipeline, release, response, symmetry, vibrations
 from aromir.errors import RefusedError, SymmetryError
 from aromir.molecule import Geometry
 from aromir.network import convert, inputs, weights
@@ -229,8 +230,15 @@ def test_the_networks_average_the_computed_molecule_once(
     assert record.n_maps == 2
     np.testing.assert_array_equal(molecule.coords_bohr, once.coords_bohr)
     built = inputs.build(computed, hessian, symmetric_release.recipes[0].inputs)
+    assert len(built.symmetry_maps) == 2
     expected = np.mean(
-        [weights.correction(network, built) for network in symmetric_release.networks], axis=0
+        [
+            symmetry.symmetrized_hessian(
+                weights.correction(network, built), list(built.symmetry_maps)
+            )
+            for network in symmetric_release.networks
+        ],
+        axis=0,
     )
     np.testing.assert_array_equal(corrections.mean, expected)
     again = symmetric_release.corrections(molecule, symmetric.as_trained(soft_modes_measured=False))
@@ -253,3 +261,125 @@ def test_the_pipeline_reads_the_molecule_as_the_release_does(
     as_computed = release.load(write_release(tmp_path / "as_computed"))
     assert not as_computed.reads_symmetrized
     assert pipeline.as_read(benzene, low, as_computed) == (benzene, low, None)
+
+
+def test_a_closed_set_of_permutations_is_its_own_group(benzene: Geometry) -> None:
+    centred = benzene.coords_bohr - benzene.coords_bohr.mean(axis=0)
+    found = symmetry.distance_symmetries(benzene.symbols, centred, symmetry.SYMMETRIZE_TOL_BOHR)
+    group = symmetry.generated_group(found)
+    assert [p.tolist() for p in group] == [p.tolist() for p in found]
+
+
+def test_a_set_that_misses_a_composition_is_completed_to_its_group() -> None:
+    identity, turn = np.arange(3), np.array([1, 2, 0])
+    assert sorted(p.tolist() for p in symmetry.generated_group([identity, turn])) == [
+        [0, 1, 2],
+        [1, 2, 0],
+        [2, 0, 1],
+    ]
+    swaps = [np.arange(3), np.array([1, 0, 2]), np.array([0, 2, 1])]
+    assert len(symmetry.generated_group(swaps)) == 6
+
+
+def test_a_group_past_the_image_limit_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(symmetry, "MAX_IMAGES", 2)
+    with pytest.raises(SymmetryError, match="more than 2 permutations"):
+        symmetry.generated_group([np.arange(3), np.array([1, 2, 0])])
+
+
+def test_an_open_set_of_symmetries_is_averaged_over_its_whole_group(
+    benzene: Geometry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    centred = benzene.coords_bohr - benzene.coords_bohr.mean(axis=0)
+    found = symmetry.distance_symmetries(benzene.symbols, centred, symmetry.SYMMETRIZE_TOL_BOHR)
+    generators = next(
+        [found[0], a, b]
+        for a, b in itertools.combinations(found[1:], 2)
+        if len(symmetry.generated_group([found[0], a, b])) == len(found)
+    )
+    monkeypatch.setattr(symmetry, "distance_symmetries", lambda *_args: generators)
+    _averaged, maps = symmetry.symmetrized_geometry(benzene)
+    assert len(maps) == 2 * len(found) == 24
+    once = symmetry.symmetrized_hessian(random_hessian(benzene.n_atoms, seed=426), maps)
+    np.testing.assert_allclose(
+        symmetry.symmetrized_hessian(once, maps), once, atol=1e-12 * np.abs(once).max()
+    )
+
+
+def test_more_permutations_than_the_image_limit_are_refused_at_once(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(symmetry, "MAX_IMAGES", 2)
+    given = [np.arange(3), np.array([1, 2, 0]), np.array([2, 0, 1])]
+    with pytest.raises(SymmetryError, match="3 symmetries given"):
+        symmetry.generated_group(given)
+
+
+def test_permutations_of_another_integer_type_are_one_group() -> None:
+    turn = np.array([1, 2, 0], dtype=np.int32)
+    assert len(symmetry.generated_group([np.arange(3), turn])) == 3
+
+
+def test_each_seeds_correction_is_symmetric_on_a_symmetric_molecule(
+    benzene: Geometry, symmetric_release: release.Release
+) -> None:
+    hessian = random_hessian(benzene.n_atoms, seed=427)
+    corrections = symmetric_release.corrections(benzene, hessian)
+    _averaged, maps = symmetry.symmetrized_geometry(benzene)
+    for answer in (corrections.mean, *corrections.per_seed):
+        np.testing.assert_allclose(
+            symmetry.symmetrized_hessian(answer, maps), answer, atol=1e-12 * np.abs(answer).max()
+        )
+
+
+@pytest.fixture(scope="module")
+def plain_release(tmp_path_factory: pytest.TempPathFactory) -> release.Release:
+    return release.load(write_release(tmp_path_factory.mktemp("plain")))
+
+
+def test_networks_that_read_the_computed_molecule_keep_their_correction(
+    benzene: Geometry, plain_release: release.Release
+) -> None:
+    assert not plain_release.reads_symmetrized
+    hessian = random_hessian(benzene.n_atoms, seed=428)
+    built = inputs.build(benzene, hessian, plain_release.recipes[0].inputs)
+    assert built.symmetry_maps == ()
+    corrections = plain_release.corrections(benzene, hessian)
+    expected = [weights.correction(network, built) for network in plain_release.networks]
+    for answer, seed in zip(corrections.per_seed, expected, strict=True):
+        np.testing.assert_array_equal(answer, seed)
+
+
+def test_the_correction_turns_and_relists_with_the_molecule(
+    benzene: Geometry, symmetric_release: release.Release
+) -> None:
+    hessian = random_hessian(benzene.n_atoms, seed=6)
+    turn = rotation_matrix(7)
+    order = np.random.default_rng(8).permutation(benzene.n_atoms)
+    columns = (3 * order[:, None] + np.arange(3)).ravel()
+    block = np.kron(np.eye(benzene.n_atoms), turn)
+    moved = Geometry(
+        tuple(benzene.symbols[k] for k in order), benzene.coords_bohr[order] @ turn.T + 1.5
+    )
+    here = symmetric_release.corrections(benzene, hessian).mean
+    there = symmetric_release.corrections(
+        moved, block @ hessian[np.ix_(columns, columns)] @ block.T
+    ).mean
+    expected = block @ here[np.ix_(columns, columns)] @ block.T
+    np.testing.assert_allclose(there, expected, atol=1e-5 * np.abs(here).max())
+
+
+def test_benzenes_degenerate_pairs_print_as_one_band(
+    benzene: Geometry, symmetric_release: release.Release
+) -> None:
+    averaged, maps = symmetry.symmetrized_geometry(benzene)
+    low = symmetry.symmetrized_hessian(random_hessian(benzene.n_atoms, seed=9), maps)
+    corrected = low + symmetric_release.corrections(benzene, low).mean
+    wavenumbers = np.sort(vibrations.vibrational_modes(corrected, averaged).wavenumbers)
+    pairs = int(np.sum(np.diff(wavenumbers) < 1e-6))
+    assert pairs == 10, f"benzene has ten degenerate pairs, {pairs} print as one band"
+
+
+def test_an_average_over_no_maps_is_refused(benzene: Geometry) -> None:
+    with pytest.raises(ValueError, match="no symmetry maps"):
+        symmetry.symmetrized_hessian(np.eye(3 * benzene.n_atoms), [])

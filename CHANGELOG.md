@@ -107,6 +107,12 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Under a release that reads symmetrized molecules, each seed's ΔH is averaged over the
+  molecule's symmetry maps (`Release.corrections`; the maps on `NetworkInputs.symmetry_maps`),
+  and the maps are completed to the group they generate (`symmetry.generated_group`).
+  Degenerate modes now print as one band: benzene's pairs under v1.8 were up to 0.36 cm⁻¹
+  apart. The release's error and invariance records predate this and are made again for
+  0.1.0.
 - Network v1.8 replaces v1.5 inside the package (`release.BUNDLED_VERSION`), again as its
   release networks (1253 labelled entries, those of v1.5) with the errors and licence of its
   measurement networks (1196 entries), measured with `aromir evaluate` on the same two test
