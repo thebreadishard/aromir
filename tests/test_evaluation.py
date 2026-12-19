@@ -18,12 +18,13 @@ from aromir import (
     lowlevel,
     release,
     response,
+    symmetry,
 )
 from aromir import vibrations as vib
 from aromir.anharmonic import step as anharmonic_step
 from aromir.errors import RefusedError
 
-from support import random_hessian, write_release
+from support import SYMMETRIZED, random_hessian, write_release
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -352,3 +353,48 @@ def test_an_unlicensed_family_stands_on_no_ground_to_lose(loaded: release.Releas
     assert not recorded.licensed("other")
     assert recorded.thin_ground("other") == {}
     assert recorded.caveats() == []
+
+
+@pytest.fixture(scope="module")
+def symmetric(tmp_path_factory: pytest.TempPathFactory) -> release.Release:
+    return release.load(write_release(tmp_path_factory.mktemp("symmetric"), inputs=SYMMETRIZED))
+
+
+def test_a_molecule_is_measured_as_it_is_printed(symmetric: release.Release) -> None:
+    # The reference is the printed answer: the averaged low level plus the correction of the
+    # molecule as computed. Read as printed, the product has no error on it; read as
+    # computed, the low level's own asymmetry would show as one.
+    start = geometry.start_from_smiles("c1ccccc1")
+    hessian = _stable_hessian(start, seed=4)
+    _averaged, maps = symmetry.symmetrized_geometry(start)
+    printed = (
+        symmetry.symmetrized_hessian(hessian, maps) + symmetric.corrections(start, hessian).mean
+    )
+    reference = evaluation.Reference("benzene", start, hessian, printed)
+    errors = evaluation.molecule_errors(reference, symmetric)
+    np.testing.assert_allclose(errors.band, 0.0, atol=1e-6)
+
+
+def test_networks_that_read_the_computed_molecule_are_measured_on_it(
+    loaded: release.Release,
+) -> None:
+    start = geometry.start_from_smiles("c1ccccc1")
+    hessian = _stable_hessian(start, seed=4)
+    reference = evaluation.Reference("benzene", start, hessian, hessian)
+    assert evaluation.as_printed(reference, loaded) == (start, hessian, hessian)
+
+
+def test_a_test_set_with_a_molecule_outside_the_scope_is_refused(
+    tmp_path: Path, loaded: release.Release
+) -> None:
+    folder = tmp_path / "holdouts"
+    (folder / "b").mkdir(parents=True)
+    for number, smiles in enumerate(("c1ccccc1", "Fc1ccccc1")):
+        start = geometry.start_from_smiles(smiles)
+        hessian = _stable_hessian(start, seed=number)
+        evaluation.write(
+            folder / "b" / f"{number:03d}.npz",
+            evaluation.Reference(smiles, start, hessian, hessian),
+        )
+    with pytest.raises(RefusedError, match=r"1 molecule\(s\) outside the agreed scope.*001 \(F\)"):
+        evaluation.evaluate(loaded, folder)

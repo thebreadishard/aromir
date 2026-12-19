@@ -732,10 +732,15 @@ class Corrections:
     Attributes:
         mean: The seed-mean ΔH (3N, 3N), hartree/bohr²: the correction that is applied.
         per_seed: Each seed's ΔH, in the release's seed order.
+        given_geometry: The molecule the networks were given, before any average of
+            their own: a check that presents the molecule another way starts from it.
+        given_hessian: The low-level Hessian they were given with it.
     """
 
     mean: FloatArray
     per_seed: tuple[FloatArray, ...]
+    given_geometry: Geometry
+    given_hessian: FloatArray
 
 
 @dataclass(frozen=True, eq=False)
@@ -822,7 +827,7 @@ class Release:
         """
         built = inputs.build(geometry, hessian, self.recipes[0].inputs)
         per_seed = tuple(_seed_correction(network, built) for network in self.networks)
-        return Corrections(np.mean(per_seed, axis=0), per_seed)
+        return Corrections(np.mean(per_seed, axis=0), per_seed, geometry, hessian)
 
 
 def _seed_correction(network: DeltaHessianNetwork, built: inputs.NetworkInputs) -> FloatArray:

@@ -43,7 +43,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 import torch
 
-from aromir import admission, records, release, vibrations
+from aromir import admission, records, release, symmetry, vibrations
 from aromir import geometry as geo
 from aromir.constants import ANGSTROM_PER_BOHR
 from aromir.molecule import Geometry
@@ -107,8 +107,15 @@ def corpus_ids(corpus: Path, manifest: Path) -> dict[str, str]:
 
 
 def corrected(loaded: release.Release, molecule: Geometry, hessian: FloatArray) -> FloatArray:
-    """Return the band positions, cm⁻¹, of a Hessian with the release's correction added."""
+    """Return the band positions, cm⁻¹, of the molecule as printed, with its correction.
+
+    The networks are given the molecule as stored; under networks that read symmetrized
+    molecules the bands are those of the molecule averaged once, as ``aromir spectrum``
+    prints them.
+    """
     answer = loaded.corrections(molecule, hessian).mean
+    if loaded.reads_symmetrized:
+        molecule, hessian = symmetry.symmetrized_molecule(molecule, hessian)
     return np.asarray(vibrations.vibrational_modes(hessian + answer, molecule).wavenumbers)
 
 

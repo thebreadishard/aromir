@@ -107,6 +107,14 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- `aromir evaluate`, `scripts/measure_invariance.py` and the certificate's own-spread check
+  read a molecule as `aromir spectrum` prints it. Under networks that read symmetrized
+  molecules the bands are those of the molecule averaged over its symmetries (in
+  `evaluate` the reference Hessian is averaged over the same maps, as the trainer
+  averages its references), and every presentation of the own-spread check is made of
+  the molecule the networks were given (`Corrections.given_geometry`), not of the
+  averaged one, which a second average could change. `evaluate` refuses a test set that
+  holds a molecule outside the agreed scope.
 - Under a release that reads symmetrized molecules, each seed's ΔH is averaged over the
   molecule's symmetry maps (`Release.corrections`; the maps on `NetworkInputs.symmetry_maps`),
   and the maps are completed to the group they generate (`symmetry.generated_group`).
