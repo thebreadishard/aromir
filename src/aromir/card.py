@@ -405,7 +405,8 @@ def _limits(release: Release) -> list[str]:
         ),
         (
             "- **Neutral, closed-shell, aromatic molecules only**, of the elements "
-            f"{', '.join(sorted(ADMITTED_ELEMENTS))}. aromir refuses anything else before "
+            f"{', '.join(sorted(ADMITTED_ELEMENTS & set(training.elements)))}. "
+            "aromir refuses anything else before "
             f"computing{_outside_scope_note(training.elements)}."
         ),
         (
