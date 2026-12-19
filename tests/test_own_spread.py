@@ -683,3 +683,13 @@ def test_a_correction_given_for_another_atom_order_is_refused() -> None:
     other = release.Corrections(zero, (zero,), relisted, relisted_hessian)
     with pytest.raises(ValueError, match="another molecule or atom order"):
         own_spread.corrected_modes(_v14(), molecule, _low(hessian), change, other)
+
+
+def test_the_check_refuses_a_correction_given_for_another_atom_order() -> None:
+    smiles, molecule, hessian = as_computed("benzonitrile")
+    order = tuple(range(molecule.n_atoms))[::-1]
+    relisted, relisted_hessian = own_spread.reordered(molecule, hessian, order)
+    zero = np.zeros_like(hessian)
+    other = release.Corrections(zero, (zero,), relisted, relisted_hessian)
+    with pytest.raises(ValueError, match="another molecule or atom order"):
+        own_spread.measure(_v14(), smiles, molecule, _low(hessian), other)

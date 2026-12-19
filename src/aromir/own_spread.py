@@ -72,10 +72,6 @@ from aromir.errors import AromirError
 from aromir.geometry import canonical_order, changed_bonds
 from aromir.molecule import Geometry
 
-SAME_MOLECULE_BOHR: Final = 0.03
-"""The printed molecule lies within this of the one the networks were given: the
-symmetry average moves an atom by up to 5.3e-3 bohr on the training corpus."""
-
 if TYPE_CHECKING:
     from numpy.typing import NDArray
 
@@ -86,6 +82,10 @@ if TYPE_CHECKING:
 
 SEED: Final = 7
 N_ROTATIONS: Final = 8
+SAME_MOLECULE_BOHR: Final = 0.03
+"""The printed molecule lies within this of the one the networks were given: the
+symmetry average moved an atom by at most 5.3e-3 bohr over the 1424 molecules of the
+v1.8 training corpus (the scan of the symmetry-group change)."""
 """A linear angle is measured against a fixed axis of space, so how far a molecule with a
 linear group moves depends on where that axis falls: three rotations gave benzonitrile
 1.75 cm⁻¹ on v1.4, eight and twenty-four both 2.78."""
@@ -579,6 +579,9 @@ def measure(
         corrections: The printed correction (its seeds' mean) and the molecule the
             networks were given for it.
     """
+    # Before the presentations: their errors are caught as UNBUILT, and a correction for
+    # another molecule is a caller's defect, not a molecule that could not be measured.
+    _require_same_molecule(molecule, corrections.given_geometry)
     printed = vibrations.vibrational_modes(low.hessian + corrections.mean, molecule)
     try:
         graph = graph_of(smiles, molecule)
