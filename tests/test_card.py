@@ -88,6 +88,12 @@ def test_a_hold_out_list_is_counted_by_molecule_and_none_is_said(
     )
 
 
+def test_the_domain_names_the_elements_both_admitted_and_trained(loaded: release.Release) -> None:
+    # The made-up release has no S: admission takes S, the release's own check refuses it.
+    text = card.to_markdown(loaded)
+    assert "of the elements C, H, N, O. aromir refuses anything else before computing." in text
+
+
 def test_errors_are_written_with_two_decimals(loaded: release.Release) -> None:
     errors = dict(loaded.evaluation.first_order_error_per_seed_mean_cm)
     errors["CH-stretch"] = {"a": 1.2, "b": 2.5}

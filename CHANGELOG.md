@@ -82,8 +82,8 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   stored molecules is pinned.
 
 - Admission: a molecule is parsed from a SMILES or an xyz file and refused, with every
-  reason, unless it is one neutral, closed-shell aromatic molecule of H, C, N, O, F, S
-  and Cl.
+  reason, unless it is one neutral, closed-shell aromatic molecule of H, C, N, O and S;
+  F and Cl, though in the training corpus, are refused as outside the agreed scope.
 - A start geometry with the atoms ordered by the bond graph: one order for every SMILES
   of a molecule; atoms the graph cannot tell apart keep the order of an xyz file.
 - Geometry optimisation at B3LYP/6-31G* with pyscf and geomeTRIC.

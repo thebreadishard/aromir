@@ -53,9 +53,11 @@ family's error is at most the release's line (3 cm⁻¹ for every shipped releas
 and the band meets the other conditions listed under
 [What works today](#what-works-today).
 
-aromir accepts neutral, closed-shell aromatic molecules of H, C, N, O, F, S and Cl, the
-molecules its networks are trained on (v1.4's, v1.5's and v1.8's also trained on the radical cations
-of 50 of them). A molecule outside that domain is refused with the reasons, not answered badly:
+aromir accepts neutral, closed-shell aromatic molecules of H, C, N, O and S, the scope the
+project agreed on. The networks' training corpus also holds F and Cl molecules (and v1.4's,
+v1.5's and v1.8's the radical cations of 50 molecules); aromir does not answer for fluorine
+or chlorine and refuses them. A molecule outside that domain is refused with the reasons,
+not answered badly:
 so is an isotope label, a SMILES with anything after it, and, for `aromir spectrum`, a
 molecule smaller or larger than the training molecules unless
 `--outside-training-sizes` asks for it. `aromir check` runs every gate `aromir spectrum`

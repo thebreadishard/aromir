@@ -61,7 +61,7 @@ Sources: every error in this record: `aromir evaluate` with the measurement netw
 
 - **The level is ωB97X/6-31G*.** The errors above are against that level, not against experiment.
 - **The network's positions are harmonic.** `aromir spectrum` adds an anharmonic shift where its anharmonic step applies; that step carries its own bars, no licence, and is not in the errors above.
-- **Neutral, closed-shell, aromatic molecules only**, of the elements C, Cl, F, H, N, O, S. aromir refuses anything else before computing.
+- **Neutral, closed-shell, aromatic molecules only**, of the elements C, H, N, O, S. aromir refuses anything else before computing, Cl and F as well: the training data holds them, but they lie outside the agreed scope.
 - **Sizes outside 8 to 40 atoms are extrapolation.** `aromir spectrum` refuses them unless `--outside-training-sizes` is given; its certificate then licenses none of their bands.
 - **Not licensed: no family.** Bands of an unlicensed family are printed with their measured error and marked.
 - The internal coordinates are built on the atoms in a canonical order; atoms the bond graph cannot tell apart are told apart by their distances to the others, and dihedrals enter by their cosine, which is meant to make the answer independent of how the molecule's atoms are numbered; the measurements say how far it is. The spread between arbitrary atom orders (the evaluation's atom-order spread) was not measured for this release; the spread between xyz listings put into aromir's canonical order is below.

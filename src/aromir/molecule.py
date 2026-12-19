@@ -29,7 +29,7 @@ class Geometry:
         """Refuse an element the package does not know, and coordinates of the wrong shape."""
         unknown = sorted(set(self.symbols) - set(ELEMENTS))
         if unknown:
-            msg = f"unsupported element(s) {unknown}; supported: {sorted(ELEMENTS)}"
+            msg = f"unknown element(s) {unknown}; the package knows {sorted(ELEMENTS)}"
             raise ValueError(msg)
         coords = np.array(self.coords_bohr, dtype=float)
         if coords.shape != (len(self.symbols), 3):

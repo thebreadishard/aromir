@@ -17,7 +17,8 @@ Under a release that reads symmetrized molecules the digest is taken on the star
 over its symmetries, as ``network.inputs.build`` reads it. On the raw start the spatial
 choice breaks a tie between symmetry-equivalent atoms by distances that differ only by the
 embedding's noise, so another RDKit picked another labelling (CI's RDKit 2024.9.1 did for
-benzene, biphenyl and 4-(trifluoromethyl)pyridine); averaged, the tied distances are equal and
+benzene, biphenyl and 4-(trifluoromethyl)pyridine, whose rotor 4-methylpyridine stands in for
+since fluorine left the admitted elements); averaged, the tied distances are equal and
 every remaining choice is an image, which builds the same primitives.
 """
 
@@ -69,16 +70,16 @@ PINS = [
         "2c508831e1726e86",
     ),
     (
-        "FC(F)(F)c1ccncc1",
-        "FCFFCCCNCCHHHH",
+        "Cc1ccncc1",
+        "CCCCNCCHHHHHHH",
         {"Angle": 17, "Dihedral": 26, "Distance": 14, "OutOfPlane": 5},
         "6b25a13b61f70099",
     ),
     (
-        "Clc1ccsc1",
-        "ClCCCSCHHH",
-        {"Angle": 9, "Dihedral": 16, "Distance": 9, "OutOfPlane": 4},
-        "acaa089a844bd5d6",
+        "Cc1ccsc1",
+        "CCCCSCHHHHHH",
+        {"Angle": 15, "Dihedral": 22, "Distance": 12, "OutOfPlane": 4},
+        "8cc77dcbc4b26d0d",
     ),
 ]
 BENZENE_HYDROGENS_FIRST = """12
