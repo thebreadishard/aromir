@@ -10,7 +10,7 @@ from aromir.molecule import Geometry
 
 
 def test_unknown_element_is_refused() -> None:
-    with pytest.raises(ValueError, match="unsupported element"):
+    with pytest.raises(ValueError, match="unknown element"):
         Geometry(("Xe",), np.zeros((1, 3)))
 
 

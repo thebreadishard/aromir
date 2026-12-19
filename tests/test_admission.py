@@ -97,6 +97,13 @@ def test_the_admitted_elements_are_known_ones() -> None:
     assert {"F", "Cl"} <= set(ELEMENTS) - ADMITTED_ELEMENTS
 
 
+def test_an_unknown_and_an_out_of_scope_element_are_both_named() -> None:
+    with pytest.raises(RefusedError) as refused:
+        admission.admit(admission.read("FC(Br)c1ccccc1"))
+    assert "Br outside the supported set" in str(refused.value)
+    assert "F outside the agreed scope" in str(refused.value)
+
+
 def test_an_unknown_element_is_named_as_unsupported_not_out_of_scope() -> None:
     with pytest.raises(RefusedError, match=r"Br outside the supported set") as refused:
         admission.admit(admission.read("Brc1ccccc1"))

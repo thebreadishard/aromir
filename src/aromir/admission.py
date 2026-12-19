@@ -587,24 +587,25 @@ def _reasons_to_refuse(molecule: Mol) -> list[str]:
 
 
 def _element_reasons(symbols: set[str]) -> list[str]:
-    """Return why the elements refuse a molecule.
+    """Return the reasons a molecule's elements refuse it.
 
     An element is refused when the package does not know it, or when it knows it from
-    its training data but it lies outside the agreed scope.
+    its training corpus but it lies outside the agreed scope.
     """
     reasons = []
-    unknown = sorted(symbols - set(ELEMENTS))
+    known = set(ELEMENTS)
+    unknown = sorted(symbols - known)
     if unknown:
         reasons.append(
             f"element(s) {', '.join(unknown)} outside the supported set "
             f"({', '.join(sorted(ADMITTED_ELEMENTS))})"
         )
-    out_of_scope = sorted((symbols & set(ELEMENTS)) - ADMITTED_ELEMENTS)
+    out_of_scope = sorted((symbols & known) - ADMITTED_ELEMENTS)
     if out_of_scope:
         reasons.append(
             f"element(s) {', '.join(out_of_scope)} outside the agreed scope "
-            f"({', '.join(sorted(ADMITTED_ELEMENTS))}): the networks were trained with them, "
-            "but no error is measured or licensed for them"
+            f"({', '.join(sorted(ADMITTED_ELEMENTS))}): aromir does not answer for them, "
+            "though its training corpus holds them"
         )
     return reasons
 

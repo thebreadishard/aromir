@@ -12,6 +12,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Final
 
 from aromir import dft, families, own_spread, repair
+from aromir.constants import ADMITTED_ELEMENTS
 from aromir.release import (
     EVALUATION_FILE,
     INVARIANCE_FILE,
@@ -28,6 +29,8 @@ from aromir.release import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from aromir.release import Evaluation, Release, Training
 
 LICENCE: Final = "cc-by-4.0"
@@ -374,6 +377,17 @@ def _spread_licence(release: Release) -> str:
     ).rstrip()
 
 
+def _outside_scope_note(trained: Iterable[str]) -> str:
+    """Name the trained elements admission refuses, as the card's clause after "computing"."""
+    refused = sorted(set(trained) - ADMITTED_ELEMENTS)
+    if not refused:
+        return ""
+    return (
+        f", {' and '.join(refused)} as well: the training data holds them, but they lie outside "
+        "the agreed scope"
+    )
+
+
 def _limits(release: Release) -> list[str]:
     evaluation, training = release.evaluation, release.training
     unlicensed = [f for f in families.FAMILIES if not evaluation.licensed(f)]
@@ -391,7 +405,8 @@ def _limits(release: Release) -> list[str]:
         ),
         (
             "- **Neutral, closed-shell, aromatic molecules only**, of the elements "
-            f"{', '.join(training.elements)}. aromir refuses anything else before computing."
+            f"{', '.join(sorted(ADMITTED_ELEMENTS))}. aromir refuses anything else before "
+            f"computing{_outside_scope_note(training.elements)}."
         ),
         (
             f"- **Sizes outside {training.min_atoms} to {training.max_atoms} atoms are "

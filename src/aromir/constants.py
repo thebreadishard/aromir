@@ -49,7 +49,6 @@ ELEMENTS: Final[dict[str, Element]] = {
 ADMITTED_ELEMENTS: Final[frozenset[str]] = frozenset({"H", "C", "N", "O", "S"})
 """The elements a molecule may hold to be computed: the scope the project agreed on.
 
-Fluorine and chlorine are in the training corpus, so the networks know them and
-``ELEMENTS`` keeps them, but they are outside that scope: a molecule with either is
-refused, and no error is measured or licensed for one.
+Fluorine and chlorine are in the training corpus, so ``ELEMENTS`` keeps them, but they
+are outside that scope: aromir does not answer for a molecule with either and refuses it.
 """

@@ -54,9 +54,10 @@ and the band meets the other conditions listed under
 [What works today](#what-works-today).
 
 aromir accepts neutral, closed-shell aromatic molecules of H, C, N, O and S, the scope the
-project agreed on. The networks were trained on molecules of these elements and of F and Cl
-(v1.4's, v1.5's and v1.8's also on the radical cations of 50 of them); a molecule with
-fluorine or chlorine is refused all the same, as no error is measured or licensed for one. A molecule outside that domain is refused with the reasons, not answered badly:
+project agreed on. The networks' training corpus also holds F and Cl molecules (and v1.4's,
+v1.5's and v1.8's the radical cations of 50 molecules); aromir does not answer for fluorine
+or chlorine and refuses them. A molecule outside that domain is refused with the reasons,
+not answered badly:
 so is an isotope label, a SMILES with anything after it, and, for `aromir spectrum`, a
 molecule smaller or larger than the training molecules unless
 `--outside-training-sizes` asks for it. `aromir check` runs every gate `aromir spectrum`
