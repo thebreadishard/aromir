@@ -671,3 +671,15 @@ def test_a_presentation_is_made_of_the_molecule_the_networks_were_given() -> Non
     )
     expected, _ = change.apply(computed, hessian)
     np.testing.assert_array_equal(networks.given[-1].coords_bohr, expected.coords_bohr)
+
+
+def test_a_correction_given_for_another_atom_order_is_refused() -> None:
+    smiles, molecule, hessian = as_computed("benzonitrile")
+    graph = own_spread.graph_of(smiles, molecule)
+    change = own_spread.changes(graph, own_spread.skeleton_symmetries(graph))[0]
+    order = tuple(range(molecule.n_atoms))[::-1]
+    relisted, relisted_hessian = own_spread.reordered(molecule, hessian, order)
+    zero = np.zeros_like(hessian)
+    other = release.Corrections(zero, (zero,), relisted, relisted_hessian)
+    with pytest.raises(ValueError, match="another molecule or atom order"):
+        own_spread.corrected_modes(_v14(), molecule, _low(hessian), change, other)

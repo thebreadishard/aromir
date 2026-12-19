@@ -72,6 +72,10 @@ from aromir.errors import AromirError
 from aromir.geometry import canonical_order, changed_bonds
 from aromir.molecule import Geometry
 
+SAME_MOLECULE_BOHR: Final = 0.03
+"""The printed molecule lies within this of the one the networks were given: the
+symmetry average moves an atom by up to 5.3e-3 bohr on the training corpus."""
+
 if TYPE_CHECKING:
     from numpy.typing import NDArray
 
@@ -514,6 +518,17 @@ def band_shifts(modes: vibrations.Modes, printed: vibrations.Modes) -> FloatArra
     return shifts
 
 
+def _require_same_molecule(molecule: Geometry, given: Geometry) -> None:
+    moved = float(np.abs(given.coords_bohr - molecule.coords_bohr).max())
+    if given.symbols != molecule.symbols or moved > SAME_MOLECULE_BOHR:
+        msg = (
+            "the correction was given for another molecule or atom order than the one "
+            f"checked (atoms up to {moved:.1e} bohr apart, at most {SAME_MOLECULE_BOHR}): "
+            "a presentation would be mapped back onto the wrong atoms"
+        )
+        raise ValueError(msg)
+
+
 def corrected_modes(
     release: Release,
     molecule: Geometry,
@@ -528,7 +543,21 @@ def corrected_modes(
     to the averaged molecule, the networks would average it again, and a second search
     can find symmetries the first did not (a biphenyl 1e-3 bohr off D2: two maps, then
     four), so the spread would compare two different molecules.
+
+    Args:
+        release: The networks whose answer is checked.
+        molecule: The molecule as printed, whose low level is corrected.
+        low: Its low-level Hessians.
+        change: The presentation.
+        corrections: The printed answer, with the molecule the networks were given.
+
+    Returns:
+        The modes of ``low.hessian`` plus the presentation's correction, mapped back.
+
+    Raises:
+        ValueError: The networks were given another molecule than this one.
     """
+    _require_same_molecule(molecule, corrections.given_geometry)
     given = change.apply(corrections.given_geometry, corrections.given_hessian)
     answer = release.corrections(*given).mean
     return vibrations.vibrational_modes(low.hessian + change.undo(answer), molecule)

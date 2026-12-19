@@ -20,6 +20,12 @@ A hold-out is a folder of ``.npz`` files, one molecule each, with ``symbols``,
 hartree/bohr²) and ``reference_hessian`` (the higher level's at the same geometry). The
 atoms are in the order the network is to read them in. ``evaluate`` reads a folder of such
 hold-out folders; the molecules of a hold-out are taken in the order of their file names.
+
+A molecule is measured as ``aromir spectrum`` prints it (``as_printed``): under networks
+that read symmetrized molecules the geometry, the low level and the reference are averaged
+over the molecule's symmetries, and the networks are given the molecule as computed. A
+test set that holds a molecule outside the agreed scope is refused: aromir refuses it at
+admission, so no user meets its error.
 """
 
 from __future__ import annotations
@@ -141,6 +147,14 @@ def as_printed(reference: Reference, release: Release) -> tuple[Geometry, FloatA
     molecule averaged over its symmetries; the reference Hessian is averaged over the
     same maps, as the trainer averages the references it learns from.
 
+    Args:
+        reference: The test-set molecule as computed.
+        release: The networks it is measured for.
+
+    Returns:
+        The geometry, the low-level Hessian and the reference Hessian, the given ones
+        themselves when the networks read the molecule as computed.
+
     Raises:
         SymmetryError: The networks read symmetrized molecules and this one cannot be
             symmetrized.
@@ -155,6 +169,15 @@ def as_printed(reference: Reference, release: Release) -> tuple[Geometry, FloatA
     )
 
 
+def _refuse_imaginary(name: str, which: str, low: vibrations.Modes) -> None:
+    if low.n_imaginary:
+        reason = (
+            f"{name}: the {which} low-level Hessian has {low.n_imaginary} imaginary "
+            "mode(s); a test-set molecule is at a minimum of the low level"
+        )
+        raise RefusedError([reason])
+
+
 def molecule_errors(reference: Reference, release: Release) -> MoleculeErrors:
     """Return a release's two kinds of error on one molecule.
 
@@ -163,17 +186,18 @@ def molecule_errors(reference: Reference, release: Release) -> MoleculeErrors:
     molecule as printed (``as_printed``).
 
     Raises:
-        RefusedError: The low-level Hessian has an imaginary mode: the molecule is at no
-            minimum of the low level, and a first-order shift of such a mode means nothing.
+        RefusedError: The computed or the averaged low-level Hessian has an imaginary
+            mode: the molecule is at no minimum of the low level (the pipeline's gate
+            reads the computed one, the printed spectrum the averaged one), and a
+            first-order shift of such a mode means nothing.
+        SymmetryError: The networks read symmetrized molecules and this one cannot be
+            symmetrized.
     """
+    computed = vibrations.vibrational_modes(reference.hessian, reference.geometry)
+    _refuse_imaginary(reference.name, "computed", computed)
     geometry, low_hessian, reference_hessian = as_printed(reference, release)
     low = vibrations.vibrational_modes(low_hessian, geometry)
-    if low.n_imaginary:
-        reason = (
-            f"{reference.name}: the low-level Hessian has {low.n_imaginary} imaginary "
-            "mode(s); a test-set molecule is at a minimum of the low level"
-        )
-        raise RefusedError([reason])
+    _refuse_imaginary(reference.name, "averaged", low)
     target = vibrations.vibrational_modes(reference_hessian, geometry)
     family = families.classify(geometry, low)
     corrections = release.corrections(reference.geometry, reference.hessian)
@@ -276,6 +300,8 @@ def evaluate(release: Release, folder: Path) -> dict[str, Any]:
             outside the agreed scope (aromir refuses it at admission, so its error is
             not one a user meets), or the release's seeds are release networks, which
             trained on the hold-outs.
+        SymmetryError: The networks read symmetrized molecules and one of the hold-outs'
+            molecules cannot be symmetrized.
     """
     if release.shipped is not None:
         reason = (

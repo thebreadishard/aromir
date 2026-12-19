@@ -114,7 +114,10 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   averages its references), and every presentation of the own-spread check is made of
   the molecule the networks were given (`Corrections.given_geometry`), not of the
   averaged one, which a second average could change. `evaluate` refuses a test set that
-  holds a molecule outside the agreed scope.
+  holds a molecule outside the agreed scope, and a molecule whose computed or averaged low
+  level has an imaginary mode. The errors v1.8 records were measured before this reading
+  (on the stored molecule, with F and Cl molecules in test set b) and are measured again
+  for 0.1.0.
 - Under a release that reads symmetrized molecules, each seed's ΔH is averaged over the
   molecule's symmetry maps (`Release.corrections`; the maps on `NetworkInputs.symmetry_maps`),
   and the maps are completed to the group they generate (`symmetry.generated_group`).
