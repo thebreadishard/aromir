@@ -82,13 +82,13 @@ if TYPE_CHECKING:
 
 SEED: Final = 7
 N_ROTATIONS: Final = 8
+"""A linear angle is measured against a fixed axis of space, so how far a molecule with a
+linear group moves depends on where that axis falls: three rotations gave benzonitrile
+1.75 cm⁻¹ on v1.4, eight and twenty-four both 2.78."""
 SAME_MOLECULE_BOHR: Final = 0.03
 """The printed molecule lies within this of the one the networks were given: the
 symmetry average moved an atom by at most 5.3e-3 bohr over the 1424 molecules of the
 v1.8 training corpus (the scan of the symmetry-group change)."""
-"""A linear angle is measured against a fixed axis of space, so how far a molecule with a
-linear group moves depends on where that axis falls: three rotations gave benzonitrile
-1.75 cm⁻¹ on v1.4, eight and twenty-four both 2.78."""
 N_LISTINGS: Final = 4
 N_SWAPS: Final = 12
 N_HYDROGEN_SWAPS: Final = 6
@@ -578,6 +578,9 @@ def measure(
         low: Its low-level Hessians.
         corrections: The printed correction (its seeds' mean) and the molecule the
             networks were given for it.
+
+    Raises:
+        ValueError: The networks were given another molecule or atom order than this one.
     """
     # Before the presentations: their errors are caught as UNBUILT, and a correction for
     # another molecule is a caller's defect, not a molecule that could not be measured.
