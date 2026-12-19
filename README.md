@@ -261,7 +261,9 @@ none. Each release's model card and every certificate state the measured spreads
 the `canonical_spatial` angle choice (atoms the bond graph cannot tell apart are told
 apart by their distances to the others), `cos`-encoded dihedrals and every molecule
 averaged over its symmetries before the network reads it (`aromir.symmetry`), the network
-gives one answer for every atom order of a molecule, up to the molecule's own symmetries.
+gives one answer for every atom order of a molecule, up to the molecule's own symmetries;
+each seed's correction is then averaged over those symmetries too, so the printed answer
+is the same for every listing and degenerate modes print as one band.
 Release v1.8 is trained so, and `scripts/invariance_gate.py` passes it: on eleven
 registered molecules, every rotation, mirror image and swap of equivalent atoms (another
 listing, put into canonical order, is one of these) gives the same inputs, or those of a

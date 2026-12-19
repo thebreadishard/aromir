@@ -30,6 +30,8 @@ import numpy as np
 from aromir.errors import SymmetryError
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from numpy.typing import NDArray
 
     from aromir.lowlevel import LowLevel
@@ -232,16 +234,26 @@ def symmetrized_geometry(
     return type(geometry)(geometry.symbols, y + centre), maps
 
 
+def _require_maps(maps: Sequence[Map]) -> None:
+    if not maps:
+        msg = "an average over no symmetry maps is not defined; the identity is always one"
+        raise ValueError(msg)
+
+
 def _cartesian_index(permutation: NDArray[np.int64]) -> NDArray[np.int64]:
     """Return the Cartesian coordinate indices of the atoms in the order of a permutation."""
     return (3 * permutation[:, None] + np.arange(3)[None, :]).ravel()
 
 
-def symmetrized_hessian(hessian: FloatArray, maps: list[Map]) -> FloatArray:
+def symmetrized_hessian(hessian: FloatArray, maps: Sequence[Map]) -> FloatArray:
     """Return a Cartesian Hessian (3N, 3N) averaged over the maps.
 
     Each term is the Hessian read in an image's atom labels and turned back.
+
+    Raises:
+        ValueError: No maps are given: an average over none is not defined.
     """
+    _require_maps(maps)
     n_atoms = hessian.shape[0] // 3
     terms = []
     for permutation, turn in maps:
@@ -251,11 +263,15 @@ def symmetrized_hessian(hessian: FloatArray, maps: list[Map]) -> FloatArray:
     return np.asarray(np.mean(terms, axis=0), dtype=float)
 
 
-def symmetrized_polar(polar_tensor: FloatArray, maps: list[Map]) -> FloatArray:
+def symmetrized_polar(polar_tensor: FloatArray, maps: Sequence[Map]) -> FloatArray:
     """Return an atomic polar tensor (3, 3N), dμ/dx, averaged over the maps.
 
     The dipole turns with R as a coordinate does.
+
+    Raises:
+        ValueError: No maps are given: an average over none is not defined.
     """
+    _require_maps(maps)
     n_atoms = polar_tensor.shape[1] // 3
     terms = []
     for permutation, turn in maps:

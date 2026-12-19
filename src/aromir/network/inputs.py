@@ -70,8 +70,9 @@ class NetworkInputs:
         pool: (K, N); row k averages over the atoms of primitive k.
         odd: (K,) bool, the parity-odd primitives; empty unless the settings ask for parity.
         sines: (K,) sin(value) of the odd primitives; empty likewise.
-        symmetry_maps: The maps the molecule was averaged over, on the averaged
-            geometry; empty when the settings read the molecule as computed.
+        symmetry_maps: The maps (s, R) the molecule was averaged over, on the averaged
+            geometry centred, x[s] = x Rᵀ; empty when the settings read the molecule as
+            computed.
     """
 
     atomic_numbers: Tensor
@@ -86,7 +87,7 @@ class NetworkInputs:
     pool: Tensor
     odd: Tensor
     sines: Tensor
-    symmetry_maps: tuple[Map, ...] = ()
+    symmetry_maps: tuple[Map, ...]
 
 
 def _float(array: FloatArray) -> Tensor:

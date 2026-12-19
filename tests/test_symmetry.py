@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 from pydantic import ValidationError
 
-from aromir import geometry, lowlevel, pipeline, release, response, symmetry
+from aromir import geometry, lowlevel, pipeline, release, response, symmetry, vibrations
 from aromir.errors import RefusedError, SymmetryError
 from aromir.molecule import Geometry
 from aromir.network import convert, inputs, weights
@@ -348,3 +348,38 @@ def test_networks_that_read_the_computed_molecule_keep_their_correction(
     expected = [weights.correction(network, built) for network in plain_release.networks]
     for answer, seed in zip(corrections.per_seed, expected, strict=True):
         np.testing.assert_array_equal(answer, seed)
+
+
+def test_the_correction_turns_and_relists_with_the_molecule(
+    benzene: Geometry, symmetric_release: release.Release
+) -> None:
+    hessian = random_hessian(benzene.n_atoms, seed=6)
+    turn = rotation_matrix(7)
+    order = np.random.default_rng(8).permutation(benzene.n_atoms)
+    columns = (3 * order[:, None] + np.arange(3)).ravel()
+    block = np.kron(np.eye(benzene.n_atoms), turn)
+    moved = Geometry(
+        tuple(benzene.symbols[k] for k in order), benzene.coords_bohr[order] @ turn.T + 1.5
+    )
+    here = symmetric_release.corrections(benzene, hessian).mean
+    there = symmetric_release.corrections(
+        moved, block @ hessian[np.ix_(columns, columns)] @ block.T
+    ).mean
+    expected = block @ here[np.ix_(columns, columns)] @ block.T
+    np.testing.assert_allclose(there, expected, atol=1e-5 * np.abs(here).max())
+
+
+def test_benzenes_degenerate_pairs_print_as_one_band(
+    benzene: Geometry, symmetric_release: release.Release
+) -> None:
+    averaged, maps = symmetry.symmetrized_geometry(benzene)
+    low = symmetry.symmetrized_hessian(random_hessian(benzene.n_atoms, seed=9), maps)
+    corrected = low + symmetric_release.corrections(benzene, low).mean
+    wavenumbers = np.sort(vibrations.vibrational_modes(corrected, averaged).wavenumbers)
+    pairs = int(np.sum(np.diff(wavenumbers) < 1e-6))
+    assert pairs == 10, f"benzene has ten degenerate pairs, {pairs} print as one band"
+
+
+def test_an_average_over_no_maps_is_refused(benzene: Geometry) -> None:
+    with pytest.raises(ValueError, match="no symmetry maps"):
+        symmetry.symmetrized_hessian(np.eye(3 * benzene.n_atoms), [])

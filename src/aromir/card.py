@@ -298,7 +298,10 @@ def _symmetrized_text(tolerance: float | None) -> str:
     """Return the recipe line's words for molecules read symmetrized; none otherwise."""
     if tolerance is None:
         return ""
-    return f"; every molecule averaged over its symmetries found to {tolerance:g} bohr"
+    return (
+        f"; every molecule, and each seed's correction of it, averaged over its symmetries "
+        f"found to {tolerance:g} bohr"
+    )
 
 
 def _sameness(release: Release) -> list[str]:
