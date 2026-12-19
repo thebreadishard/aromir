@@ -306,6 +306,15 @@ def test_an_open_set_of_symmetries_is_averaged_over_its_whole_group(
     )
 
 
+def test_more_permutations_than_the_image_limit_are_refused_at_once(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(symmetry, "MAX_IMAGES", 2)
+    given = [np.arange(3), np.array([1, 2, 0]), np.array([2, 0, 1])]
+    with pytest.raises(SymmetryError, match="3 symmetries given"):
+        symmetry.generated_group(given)
+
+
 def test_permutations_of_another_integer_type_are_one_group() -> None:
     turn = np.array([1, 2, 0], dtype=np.int32)
     assert len(symmetry.generated_group([np.arange(3), turn])) == 3
