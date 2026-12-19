@@ -16,7 +16,7 @@ from rdkit.Chem import rdDetermineBonds
 from rdkit.Chem.MolStandardize import rdMolStandardize
 from rdkit.Chem.rdMolDescriptors import CalcMolFormula
 
-from aromir.constants import ELEMENTS
+from aromir.constants import ADMITTED_ELEMENTS, ELEMENTS
 from aromir.errors import RefusedError
 
 Mol = Any
@@ -576,18 +576,36 @@ def _reasons_to_refuse(molecule: Mol) -> list[str]:
     n_fragments = len(Chem.GetMolFrags(molecule))
     if n_fragments > 1:
         reasons.append(f"{n_fragments} separate molecules: one molecule at a time")
-    unsupported = sorted({atom.GetSymbol() for atom in atoms} - set(ELEMENTS))
-    if unsupported:
-        reasons.append(
-            f"element(s) {', '.join(unsupported)} outside the supported set "
-            f"({', '.join(sorted(ELEMENTS))})"
-        )
+    reasons.extend(_element_reasons({atom.GetSymbol() for atom in atoms}))
     if sum(atom.GetFormalCharge() for atom in atoms) != 0:
         reasons.append("the molecule carries a net charge: only neutral molecules are supported")
     if any(atom.GetNumRadicalElectrons() for atom in atoms):
         reasons.append("the molecule has unpaired electrons: only closed shells are supported")
     if not any(atom.GetIsAromatic() for atom in atoms):
         reasons.append("no aromatic ring: the network is trained on aromatic molecules only")
+    return reasons
+
+
+def _element_reasons(symbols: set[str]) -> list[str]:
+    """Return why the elements refuse a molecule.
+
+    An element is refused when the package does not know it, or when it knows it from
+    its training data but it lies outside the agreed scope.
+    """
+    reasons = []
+    unknown = sorted(symbols - set(ELEMENTS))
+    if unknown:
+        reasons.append(
+            f"element(s) {', '.join(unknown)} outside the supported set "
+            f"({', '.join(sorted(ADMITTED_ELEMENTS))})"
+        )
+    out_of_scope = sorted((symbols & set(ELEMENTS)) - ADMITTED_ELEMENTS)
+    if out_of_scope:
+        reasons.append(
+            f"element(s) {', '.join(out_of_scope)} outside the agreed scope "
+            f"({', '.join(sorted(ADMITTED_ELEMENTS))}): the networks were trained with them, "
+            "but no error is measured or licensed for them"
+        )
     return reasons
 
 

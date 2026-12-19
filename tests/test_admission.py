@@ -11,7 +11,7 @@ from rdkit import Chem
 from rdkit.Chem import rdDetermineBonds
 
 from aromir import admission, geometry, pipeline
-from aromir.constants import ANGSTROM_PER_BOHR
+from aromir.constants import ADMITTED_ELEMENTS, ANGSTROM_PER_BOHR, ELEMENTS
 from aromir.errors import RefusedError
 
 from support import BENZENE_XYZ, SMALL_RINGS, distorted, training_biphenylenes
@@ -85,10 +85,28 @@ def test_an_xyz_without_a_neutral_bonding_pattern_is_refused(tmp_path: Path) -> 
         admission.parse_xyz(path)
 
 
+@pytest.mark.parametrize("smiles", ["Fc1ccccc1", "Clc1ccccc1", "Oc1ccc(F)c(Cl)c1"])
+def test_fluorine_and_chlorine_are_refused_as_outside_the_agreed_scope(smiles: str) -> None:
+    reading = admission.read(smiles)
+    with pytest.raises(RefusedError, match="outside the agreed scope \\(C, H, N, O, S\\)"):
+        admission.admit(reading)
+
+
+def test_the_admitted_elements_are_known_ones() -> None:
+    assert set(ADMITTED_ELEMENTS) < set(ELEMENTS)
+    assert {"F", "Cl"} <= set(ELEMENTS) - ADMITTED_ELEMENTS
+
+
+def test_an_unknown_element_is_named_as_unsupported_not_out_of_scope() -> None:
+    with pytest.raises(RefusedError, match=r"Br outside the supported set") as refused:
+        admission.admit(admission.read("Brc1ccccc1"))
+    assert "agreed scope" not in str(refused.value)
+
+
 MAPPED_PAIRS = [
-    ("Cc1ccc(O)cc1Cl", "[CH3:5]c1ccc(O)cc1Cl"),
+    ("Cc1ccc(O)cc1N", "[CH3:5]c1ccc(O)cc1N"),
     ("c1ccc2ncccc2c1", "c1ccc2[n:1]cccc2c1"),
-    ("N#Cc1ccc(F)cc1", "N#[C:2]c1ccc(F)cc1"),
+    ("N#Cc1ccc(O)cc1", "N#[C:2]c1ccc(O)cc1"),
     ("c1ccccc1", "[cH:1]1ccccc1"),
 ]
 
@@ -103,8 +121,8 @@ def test_atom_map_numbers_are_cleared_and_said(plain: str, mapped: str) -> None:
 
 
 def test_a_mapped_smiles_starts_from_the_same_geometry_in_the_same_order() -> None:
-    _, plain = pipeline.admit(pipeline.MoleculeInput(smiles="Cc1ccc(O)cc1Cl"))
-    _, mapped = pipeline.admit(pipeline.MoleculeInput(smiles="[CH3:5]c1ccc(O)cc1Cl"))
+    _, plain = pipeline.admit(pipeline.MoleculeInput(smiles="Cc1ccc(O)cc1N"))
+    _, mapped = pipeline.admit(pipeline.MoleculeInput(smiles="[CH3:5]c1ccc(O)cc1N"))
     assert mapped.symbols == plain.symbols
     np.testing.assert_array_equal(mapped.coords_bohr, plain.coords_bohr)
 
@@ -186,7 +204,7 @@ def _without_stereo(smiles: str) -> str:
         "[O-][n+]1ccccc1",
         "CS(=O)(=O)c1ccccc1",
         "O=c1cccc[nH]1",
-        "Cc1ccc(O)cc1Cl",
+        "Cc1ccc(O)cc1N",
     ],
 )
 def test_an_xyz_file_gets_the_name_and_the_atom_order_of_its_smiles(
@@ -494,12 +512,17 @@ def _read_as_listed(variants: list[Geometry], folder: Path) -> set[str]:
     }
 
 
+def _in_scope(smiles: str) -> bool:
+    return {atom.GetSymbol() for atom in Chem.MolFromSmiles(smiles).GetAtoms()} <= ADMITTED_ELEMENTS
+
+
 def test_every_training_biphenylene_is_read_with_its_four_membered_ring(tmp_path: Path) -> None:
     # Read as a bond, a diagonal gave 1-methoxybiphenylene's force-field geometry the
     # name COC1=C2C34C=C[CH+]C=C3C24C=C[CH-]1; dropping every contact between atoms with
     # two shared neighbours at once took the ring's sides as well when both were short.
-    biphenylenes = training_biphenylenes()
-    assert len(biphenylenes) == 9
+    # The ninth, the trifluoromethyl one, is outside the agreed scope and refused.
+    biphenylenes = [s for s in training_biphenylenes() if _in_scope(s)]
+    assert len(biphenylenes) == 8
     for smiles in biphenylenes:
         assert _read_as_listed(distorted(geometry.start_from_smiles(smiles)), tmp_path) == {
             _without_stereo(smiles)

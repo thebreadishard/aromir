@@ -106,9 +106,9 @@ def test_every_listing_of_benzene_gets_one_bond_graph_in_one_order(tmp_path: Pat
 
 
 def test_a_molecule_without_symmetry_gets_one_geometry_whatever_its_listing(tmp_path: Path) -> None:
-    # 2-fluoro-4-hydroxypyridine: no two atoms alike in the graph but the hydrogens on
+    # 4-hydroxypyridine-2-carbonitrile: no two atoms alike in the graph but the hydrogens on
     # one atom, of which it has none twice, so every listing is put in one order exactly.
-    made = geometry.start_from_smiles(admission.admit(admission.read("Oc1ccnc(F)c1")).smiles)
+    made = geometry.start_from_smiles(admission.admit(admission.read("Oc1ccnc(C#N)c1")).smiles)
     angstrom = made.coords_bohr * ANGSTROM_PER_BOHR
     rows = [
         f"{s} {x:.8f} {y:.8f} {z:.8f}" for s, (x, y, z) in zip(made.symbols, angstrom, strict=True)

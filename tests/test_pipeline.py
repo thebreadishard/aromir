@@ -401,11 +401,11 @@ def test_a_spectrum_run_writes_the_correction_and_the_certificate(tmp_path: Path
 def test_an_element_the_network_never_trained_on_is_refused(tmp_path: Path) -> None:
     loaded = release.load(write_release(tmp_path / "release"))
     request = pipeline.Request(
-        molecule=pipeline.MoleculeInput(smiles="Clc1ccccc1"),
+        molecule=pipeline.MoleculeInput(smiles="Sc1ccccc1"),
         out=tmp_path / "x",
         anharmonic=HARMONIC,
     )
-    with pytest.raises(RefusedError, match=r"Cl outside the network's training set \(C, H, N, O\)"):
+    with pytest.raises(RefusedError, match=r"S outside the network's training set \(C, H, N, O\)"):
         pipeline.run_spectrum(request, loaded)
     assert not (tmp_path / "x").exists()
 
