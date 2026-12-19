@@ -56,6 +56,7 @@ from aromir.constants import ELEMENTS
 from aromir.errors import RefusedError
 from aromir.families import FAMILIES, Family
 from aromir.network import inputs, weights
+from aromir.symmetry import symmetrized_hessian
 
 if TYPE_CHECKING:
     from aromir.molecule import FloatArray, Geometry
@@ -808,14 +809,23 @@ class Release:
         """Return every seed's ΔH for a molecule, and their mean.
 
         Networks that read symmetrized molecules get the molecule averaged over its
-        symmetries (``inputs.build``), and their ΔH belongs to that geometry.
+        symmetries (``inputs.build``), and their ΔH belongs to that geometry. Each
+        seed's ΔH is averaged over the same maps: a network's output on a symmetric
+        molecule is symmetric only to its float precision, and a degenerate pair of
+        modes would print as two bands (benzene, v1.8: up to 0.36 cm⁻¹ apart).
 
         Raises:
             SymmetryError: The networks read symmetrized molecules and this one cannot be
                 symmetrized.
         """
         built = inputs.build(geometry, hessian, self.recipes[0].inputs)
-        per_seed = tuple(weights.correction(network, built) for network in self.networks)
+        maps = list(built.symmetry_maps)
+        per_seed = tuple(
+            symmetrized_hessian(weights.correction(network, built), maps)
+            if maps
+            else weights.correction(network, built)
+            for network in self.networks
+        )
         return Corrections(np.mean(per_seed, axis=0), per_seed)
 
 

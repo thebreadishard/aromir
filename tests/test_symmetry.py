@@ -229,8 +229,15 @@ def test_the_networks_average_the_computed_molecule_once(
     assert record.n_maps == 2
     np.testing.assert_array_equal(molecule.coords_bohr, once.coords_bohr)
     built = inputs.build(computed, hessian, symmetric_release.recipes[0].inputs)
+    assert len(built.symmetry_maps) == 2
     expected = np.mean(
-        [weights.correction(network, built) for network in symmetric_release.networks], axis=0
+        [
+            symmetry.symmetrized_hessian(
+                weights.correction(network, built), list(built.symmetry_maps)
+            )
+            for network in symmetric_release.networks
+        ],
+        axis=0,
     )
     np.testing.assert_array_equal(corrections.mean, expected)
     again = symmetric_release.corrections(molecule, symmetric.as_trained(soft_modes_measured=False))
@@ -285,3 +292,33 @@ def test_the_hessian_average_is_a_projection(benzene: Geometry) -> None:
     _, maps = symmetry.symmetrized_geometry(benzene)
     once = symmetry.symmetrized_hessian(noisy + noisy.T, maps)
     np.testing.assert_allclose(symmetry.symmetrized_hessian(once, maps), once, atol=1e-12)
+
+
+def test_each_seeds_correction_is_symmetric_on_a_symmetric_molecule(
+    benzene: Geometry, symmetric_release: release.Release
+) -> None:
+    hessian = random_hessian(benzene.n_atoms, seed=427)
+    corrections = symmetric_release.corrections(benzene, hessian)
+    _averaged, maps = symmetry.symmetrized_geometry(benzene)
+    for answer in (corrections.mean, *corrections.per_seed):
+        np.testing.assert_allclose(
+            symmetry.symmetrized_hessian(answer, maps), answer, atol=1e-12 * np.abs(answer).max()
+        )
+
+
+@pytest.fixture(scope="module")
+def plain_release(tmp_path_factory: pytest.TempPathFactory) -> release.Release:
+    return release.load(write_release(tmp_path_factory.mktemp("plain")))
+
+
+def test_networks_that_read_the_computed_molecule_keep_their_correction(
+    benzene: Geometry, plain_release: release.Release
+) -> None:
+    assert not plain_release.reads_symmetrized
+    hessian = random_hessian(benzene.n_atoms, seed=428)
+    built = inputs.build(benzene, hessian, plain_release.recipes[0].inputs)
+    assert built.symmetry_maps == ()
+    corrections = plain_release.corrections(benzene, hessian)
+    expected = [weights.correction(network, built) for network in plain_release.networks]
+    for answer, seed in zip(corrections.per_seed, expected, strict=True):
+        np.testing.assert_array_equal(answer, seed)
