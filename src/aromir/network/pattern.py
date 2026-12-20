@@ -38,6 +38,7 @@ REACH: Final[dict[str, int]] = {"c": 0, "d": 1, "e": 2, "f": 3}
 FEATURE_ELEMENTS: Final = ("H", "C", "N", "O", "S", "F", "Cl")
 PHOSPHORUS: Final = "P"
 """The element with a slot only under ``PrimitiveSettings.phosphorus``, after the others."""
+ALL_FEATURE_ELEMENTS: Final = (*FEATURE_ELEMENTS, PHOSPHORUS)
 
 PAIR_CLASSES: Final = (
     "diag_bond",
@@ -73,7 +74,7 @@ SIGN_ROW_DIAGONAL_CLASSES: Final = tuple(
 
 def feature_elements(settings: PrimitiveSettings) -> tuple[str, ...]:
     """Return the elements with a slot in a primitive's features, in slot order."""
-    return (*FEATURE_ELEMENTS, PHOSPHORUS) if settings.phosphorus else FEATURE_ELEMENTS
+    return ALL_FEATURE_ELEMENTS if settings.phosphorus else FEATURE_ELEMENTS
 
 
 @dataclass(frozen=True)

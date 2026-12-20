@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 import pytest
 
-from aromir import admission, geometry, pipeline, release
+from aromir import admission, evaluation, geometry, pipeline, release
 from aromir.anharmonic import dxtb_worker
 from aromir.anharmonic import step as anharmonic_step
 from aromir.constants import ADMITTED_ELEMENTS, ANGSTROM_PER_BOHR, ELEMENTS
@@ -75,9 +75,19 @@ def test_the_slot_is_empty_and_all_else_the_same_on_a_molecule_without_phosphoru
 
 
 def test_phosphinine_fills_the_slot() -> None:
-    features = _features(PHOSPHININE, WITH)
+    built = primitives.build(geometry.start_from_smiles(PHOSPHININE), WITH)
+    symbols = built.built_on.symbols
+    held = pattern.build(built, np.eye(len(built.internals)), "f", WITH)
     slot = len(primitives.PRIMITIVE_KINDS) + len(pattern.FEATURE_ELEMENTS)
-    assert features[:, slot].max() >= 1.0
+    half = (held.features.shape[1] - pattern.N_PAIR_EXTRAS) // 2
+    count = np.array(
+        [sum(symbols[a] == "P" for a in built.atoms(k)) for k in range(len(built.internals))]
+    )
+    first, second = count[held.pairs[:, 0]], count[held.pairs[:, 1]]
+    assert count.max() == 1
+    # a pair's vector: the two primitives' features summed, then their absolute difference
+    np.testing.assert_array_equal(held.features[:, slot], first + second)
+    np.testing.assert_array_equal(held.features[:, half + slot], np.abs(first - second))
 
 
 def test_networks_without_the_slot_cannot_read_phosphorus_and_say_so() -> None:
@@ -119,3 +129,16 @@ def test_the_bundled_networks_have_no_phosphorus_slot_and_no_phosphorus_training
     bundled = release.load(release.bundled())
     assert "P" not in bundled.training.elements
     assert not any(recipe.inputs.primitives.phosphorus for recipe in bundled.recipes)
+
+
+def test_a_measurement_refuses_a_test_molecule_the_networks_have_no_slot_for(
+    tmp_path: Path,
+) -> None:
+    loaded = release.load(write_release(tmp_path / "release"))
+    start = geometry.start_from_smiles(PHOSPHININE)
+    hessian = np.eye(3 * start.n_atoms)
+    (tmp_path / "sets" / "a").mkdir(parents=True)
+    reference = evaluation.Reference("phosphinine", start, hessian, hessian)
+    evaluation.write(tmp_path / "sets" / "a" / "001.npz", reference)
+    with pytest.raises(RefusedError, match=r"no slot for .*: a/001 \(P\)"):
+        evaluation.measure(loaded, tmp_path / "sets", 3.0)

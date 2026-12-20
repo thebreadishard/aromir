@@ -53,8 +53,10 @@ family's error is at most the release's line (3 cm⁻¹ for every shipped releas
 and the band meets the other conditions listed under
 [What works today](#what-works-today).
 
-aromir accepts neutral, closed-shell aromatic molecules of H, C, N, O and S, the scope the
-project agreed on. The networks' training corpus also holds F and Cl molecules (and v1.4's,
+aromir accepts neutral, closed-shell aromatic molecules of H, C, N, O, P and S, the scope the
+project agreed on, and of those the elements its networks were trained on: the shipped
+networks have seen no phosphorus, so a molecule with phosphorus is refused until networks
+trained on it ship. The networks' training corpus also holds F and Cl molecules (and v1.4's,
 v1.5's and v1.8's the radical cations of 50 molecules); aromir does not answer for fluorine
 or chlorine and refuses them. A molecule outside that domain is refused with the reasons,
 not answered badly:
