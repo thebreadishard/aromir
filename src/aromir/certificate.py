@@ -670,7 +670,7 @@ def build(
     evaluation = release.evaluation
     within = [family for family in families.FAMILIES if evaluation.licensed(family)]
     molecule = _molecule(admitted, geometry, release)
-    spread = own_spread.measure(release, admitted.smiles, geometry, low, corrections.mean)
+    spread = own_spread.measure(release, admitted.smiles, geometry, low, corrections)
     rows = bands(
         geometry,
         low,

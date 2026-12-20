@@ -20,6 +20,12 @@ A hold-out is a folder of ``.npz`` files, one molecule each, with ``symbols``,
 hartree/bohr²) and ``reference_hessian`` (the higher level's at the same geometry). The
 atoms are in the order the network is to read them in. ``evaluate`` reads a folder of such
 hold-out folders; the molecules of a hold-out are taken in the order of their file names.
+
+A molecule is measured as ``aromir spectrum`` prints it (``as_printed``): under networks
+that read symmetrized molecules the geometry, the low level and the reference are averaged
+over the molecule's symmetries, and the networks are given the molecule as computed. A
+test set that holds a molecule outside the agreed scope is refused: aromir refuses it at
+admission, so no user meets its error.
 """
 
 from __future__ import annotations
@@ -30,8 +36,8 @@ from typing import TYPE_CHECKING, Any, Final
 
 import numpy as np
 
-from aromir import families, spectrum, vibrations
-from aromir.constants import WAVENUMBERS_PER_HARTREE
+from aromir import families, spectrum, symmetry, vibrations
+from aromir.constants import ADMITTED_ELEMENTS, WAVENUMBERS_PER_HARTREE
 from aromir.errors import RefusedError
 from aromir.molecule import Geometry
 from aromir.release import RELEASE_FILE
@@ -134,28 +140,71 @@ def first_order_shifts(
     return np.asarray(shifts, dtype=float)
 
 
-def molecule_errors(reference: Reference, release: Release) -> MoleculeErrors:
-    """Return a release's two kinds of error on one molecule.
+def as_printed(reference: Reference, release: Release) -> tuple[Geometry, FloatArray, FloatArray]:
+    """Return the geometry, low-level and reference Hessians of the printed spectrum.
+
+    Under networks that read symmetrized molecules ``aromir spectrum`` prints the
+    molecule averaged over its symmetries; the reference Hessian is averaged over the
+    same maps, as the trainer averages the references it learns from.
+
+    Args:
+        reference: The test-set molecule as computed.
+        release: The networks it is measured for.
+
+    Returns:
+        The geometry, the low-level Hessian and the reference Hessian, the given ones
+        themselves when the networks read the molecule as computed.
 
     Raises:
-        RefusedError: The low-level Hessian has an imaginary mode: the molecule is at no
-            minimum of the low level, and a first-order shift of such a mode means nothing.
+        SymmetryError: The networks read symmetrized molecules and this one cannot be
+            symmetrized.
     """
-    geometry, low_hessian = reference.geometry, reference.hessian
-    low = vibrations.vibrational_modes(low_hessian, geometry)
+    if not release.reads_symmetrized:
+        return reference.geometry, reference.hessian, reference.reference_hessian
+    averaged, maps = symmetry.symmetrized_geometry(reference.geometry)
+    return (
+        averaged,
+        symmetry.symmetrized_hessian(reference.hessian, maps),
+        symmetry.symmetrized_hessian(reference.reference_hessian, maps),
+    )
+
+
+def _refuse_imaginary(name: str, which: str, low: vibrations.Modes) -> None:
     if low.n_imaginary:
         reason = (
-            f"{reference.name}: the low-level Hessian has {low.n_imaginary} imaginary "
+            f"{name}: the {which} low-level Hessian has {low.n_imaginary} imaginary "
             "mode(s); a test-set molecule is at a minimum of the low level"
         )
         raise RefusedError([reason])
-    target = vibrations.vibrational_modes(reference.reference_hessian, geometry)
+
+
+def molecule_errors(reference: Reference, release: Release) -> MoleculeErrors:
+    """Return a release's two kinds of error on one molecule.
+
+    The molecule is read as ``aromir spectrum`` reads it: the networks are given the
+    molecule as computed, and the corrected and reference bands are those of the
+    molecule as printed (``as_printed``).
+
+    Raises:
+        RefusedError: The computed or the averaged low-level Hessian has an imaginary
+            mode: the molecule is at no minimum of the low level (the pipeline's gate
+            reads the computed one, the printed spectrum the averaged one), and a
+            first-order shift of such a mode means nothing.
+        SymmetryError: The networks read symmetrized molecules and this one cannot be
+            symmetrized.
+    """
+    computed = vibrations.vibrational_modes(reference.hessian, reference.geometry)
+    _refuse_imaginary(reference.name, "computed", computed)
+    geometry, low_hessian, reference_hessian = as_printed(reference, release)
+    low = vibrations.vibrational_modes(low_hessian, geometry)
+    _refuse_imaginary(reference.name, "averaged", low)
+    target = vibrations.vibrational_modes(reference_hessian, geometry)
     family = families.classify(geometry, low)
-    corrections = release.corrections(geometry, low_hessian)
+    corrections = release.corrections(reference.geometry, reference.hessian)
     corrected = vibrations.vibrational_modes(low_hessian + corrections.mean, geometry)
     to_target = spectrum.partners(corrected, target)
     to_low = spectrum.partners(corrected, low)
-    truth = first_order_shifts(reference.reference_hessian - low_hessian, low, geometry.masses_amu)
+    truth = first_order_shifts(reference_hessian - low_hessian, low, geometry.masses_amu)
     first_order = np.array(
         [
             first_order_shifts(delta, low, geometry.masses_amu) - truth
@@ -247,8 +296,12 @@ def evaluate(release: Release, folder: Path) -> dict[str, Any]:
         their mean. A family without a mode in a hold-out has the counts 0 and no error.
 
     Raises:
-        RefusedError: The folder holds no hold-out, or a hold-out no molecule, or the
-            release's seeds are release networks, which trained on the hold-outs.
+        RefusedError: The folder holds no hold-out, or a hold-out no molecule or one
+            outside the agreed scope (aromir refuses it at admission, so its error is
+            not one a user meets), or the release's seeds are release networks, which
+            trained on the hold-outs.
+        SymmetryError: The networks read symmetrized molecules and one of the hold-outs'
+            molecules cannot be symmetrized.
     """
     if release.shipped is not None:
         reason = (
@@ -261,12 +314,30 @@ def evaluate(release: Release, folder: Path) -> dict[str, Any]:
     holdouts = sorted(path for path in folder.iterdir() if path.is_dir()) if folder.is_dir() else []
     if not holdouts:
         raise RefusedError([f"{folder}: no test-set folder in it"])
+    references = {holdout.name: _references(holdout) for holdout in holdouts}
     line = release.evaluation.licence_line_cm
-    measured = {}
-    for holdout in holdouts:
-        files = sorted(holdout.glob("*.npz"))
-        if not files:
-            raise RefusedError([f"{holdout}: no molecule (.npz) in it"])
-        molecules = [molecule_errors(read(path), release) for path in files]
-        measured[holdout.name] = holdout_errors(molecules, line)
-    return measured
+    return {
+        name: holdout_errors([molecule_errors(one, release) for one in molecules], line)
+        for name, molecules in references.items()
+    }
+
+
+def _references(holdout: Path) -> list[Reference]:
+    """Return a hold-out's molecules, refusing an empty one or one outside the scope."""
+    files = sorted(holdout.glob("*.npz"))
+    if not files:
+        raise RefusedError([f"{holdout}: no molecule (.npz) in it"])
+    molecules = [read(path) for path in files]
+    outside = [
+        f"{one.name} ({', '.join(sorted(set(one.geometry.symbols) - ADMITTED_ELEMENTS))})"
+        for one in molecules
+        if set(one.geometry.symbols) - ADMITTED_ELEMENTS
+    ]
+    if outside:
+        reason = (
+            f"{holdout}: {len(outside)} molecule(s) outside the agreed scope "
+            f"({', '.join(sorted(ADMITTED_ELEMENTS))}), which aromir refuses at admission: "
+            f"{', '.join(outside)}"
+        )
+        raise RefusedError([reason])
+    return molecules

@@ -53,9 +53,9 @@ def low(benzene: Geometry) -> lowlevel.LowLevel:
     )
 
 
-def _no_correction() -> release.Corrections:
+def _no_correction(benzene: Geometry, low: lowlevel.LowLevel) -> release.Corrections:
     zero = np.zeros((36, 36))
-    return release.Corrections(zero, (zero, zero))
+    return release.Corrections(zero, (zero, zero), benzene, low.hessian)
 
 
 def test_without_a_correction_every_band_is_its_own_b3lyp_band(
@@ -64,7 +64,7 @@ def test_without_a_correction_every_band_is_its_own_b3lyp_band(
     rows = certificate.bands(
         benzene,
         low,
-        _no_correction(),
+        _no_correction(benzene, low),
         loaded.evaluation,
         outside_domain="",
         spread=unmoved(N_BANDS),
@@ -431,7 +431,7 @@ def test_a_molecule_inside_the_training_chemistry_has_no_such_caveat(
 ) -> None:
     admitted = admission.admit(admission.read("c1ccccc1"))
     record = certificate.build(
-        admitted, benzene, low, _no_correction(), loaded, anharmonic=anharmonic_step.OFF
+        admitted, benzene, low, _no_correction(benzene, low), loaded, anharmonic=anharmonic_step.OFF
     )
     assert record["molecule"]["outside_training_chemistry"] == []
     assert certificate.OUTSIDE_CHEMISTRY not in {band["licence_note"] for band in record["bands"]}
@@ -446,7 +446,7 @@ def test_an_imaginary_corrected_band_is_a_warning(
     weights_ = vib.mass_weights(benzene.masses_amu)
     direction = softest * weights_
     unstable = -2.0 * np.outer(direction, direction)
-    corrections = release.Corrections(unstable, (unstable, unstable))
+    corrections = release.Corrections(unstable, (unstable, unstable), benzene, low.hessian)
     record = certificate.build(
         admitted, benzene, low, corrections, loaded, anharmonic=anharmonic_step.OFF
     )
@@ -472,7 +472,9 @@ def test_the_printed_position_lies_inside_its_range(
     weights_ = vib.mass_weights(benzene.masses_amu)
     first, second = vectors[:, 0] * weights_, vectors[:, 1] * weights_
     coupling = 0.05 * (np.outer(first, second) + np.outer(second, first))
-    corrections = release.Corrections(np.zeros_like(coupling), (coupling, -coupling))
+    corrections = release.Corrections(
+        np.zeros_like(coupling), (coupling, -coupling), benzene, low.hessian
+    )
     per_seed = [
         vib.vibrational_modes(low.hessian + delta, benzene).wavenumbers
         for delta in corrections.per_seed

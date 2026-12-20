@@ -97,7 +97,7 @@ def _record(smiles: str, hessian_of: str, loaded: release.Release) -> dict[str, 
     hessian = _springs(start) if hessian_of == "springs" else random_hessian(start.n_atoms, 0)
     admitted = admission.admit(admission.read(smiles))
     zero = np.zeros_like(hessian)
-    corrections = release.Corrections(zero, tuple(zero for _ in loaded.networks))
+    corrections = release.Corrections(zero, tuple(zero for _ in loaded.networks), start, hessian)
     return certificate.build(
         admitted, start, _low(hessian), corrections, loaded, anharmonic=anharmonic_step.OFF
     )

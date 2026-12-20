@@ -78,13 +78,17 @@ if TYPE_CHECKING:
     from aromir.admission import Mol
     from aromir.lowlevel import LowLevel
     from aromir.molecule import FloatArray
-    from aromir.release import Release
+    from aromir.release import Corrections, Release
 
 SEED: Final = 7
 N_ROTATIONS: Final = 8
 """A linear angle is measured against a fixed axis of space, so how far a molecule with a
 linear group moves depends on where that axis falls: three rotations gave benzonitrile
 1.75 cm⁻¹ on v1.4, eight and twenty-four both 2.78."""
+SAME_MOLECULE_BOHR: Final = 0.03
+"""The printed molecule lies within this of the one the networks were given: the
+symmetry average moved an atom by at most 5.3e-3 bohr over the 1424 molecules of the
+v1.8 training corpus (the scan of the symmetry-group change)."""
 N_LISTINGS: Final = 4
 N_SWAPS: Final = 12
 N_HYDROGEN_SWAPS: Final = 6
@@ -514,19 +518,55 @@ def band_shifts(modes: vibrations.Modes, printed: vibrations.Modes) -> FloatArra
     return shifts
 
 
+def _require_same_molecule(molecule: Geometry, given: Geometry) -> None:
+    moved = float(np.abs(given.coords_bohr - molecule.coords_bohr).max())
+    if given.symbols != molecule.symbols or moved > SAME_MOLECULE_BOHR:
+        msg = (
+            "the correction was given for another molecule or atom order than the one "
+            f"checked (atoms up to {moved:.1e} bohr apart, at most {SAME_MOLECULE_BOHR}): "
+            "a presentation would be mapped back onto the wrong atoms"
+        )
+        raise ValueError(msg)
+
+
 def corrected_modes(
-    release: Release, molecule: Geometry, low: LowLevel, change: Change
+    release: Release,
+    molecule: Geometry,
+    low: LowLevel,
+    change: Change,
+    corrections: Corrections,
 ) -> vibrations.Modes:
-    """Return the modes of the low-level Hessian with the changed molecule's correction."""
-    as_trained = low.as_trained(soft_modes_measured=release.training.soft_mode_repair)
-    answer = release.corrections(*change.apply(molecule, as_trained)).mean
+    """Return the modes of the low-level Hessian with the changed molecule's correction.
+
+    The change is made to the molecule the networks were given for the printed answer
+    (``corrections.given_geometry``), which they average once, as they did for it. Made
+    to the averaged molecule, the networks would average it again, and a second search
+    can find symmetries the first did not (a biphenyl 1e-3 bohr off D2: two maps, then
+    four), so the spread would compare two different molecules.
+
+    Args:
+        release: The networks whose answer is checked.
+        molecule: The molecule as printed, whose low level is corrected.
+        low: Its low-level Hessians.
+        change: The presentation.
+        corrections: The printed answer, with the molecule the networks were given.
+
+    Returns:
+        The modes of ``low.hessian`` plus the presentation's correction, mapped back.
+
+    Raises:
+        ValueError: The networks were given another molecule than this one.
+    """
+    _require_same_molecule(molecule, corrections.given_geometry)
+    given = change.apply(corrections.given_geometry, corrections.given_hessian)
+    answer = release.corrections(*given).mean
     return vibrations.vibrational_modes(low.hessian + change.undo(answer), molecule)
 
 
 def measure(
-    release: Release, smiles: str, molecule: Geometry, low: LowLevel, correction: FloatArray
+    release: Release, smiles: str, molecule: Geometry, low: LowLevel, corrections: Corrections
 ) -> OwnSpread:
-    """Return how far the bands of ``low.hessian + correction`` move over the presentations.
+    """Return how far the bands of ``low.hessian + corrections.mean`` move over the presentations.
 
     A molecule whose presentations cannot be drawn, or one of whose presentations the
     networks cannot correct (``UNBUILT``), is not measured, and the reason names which.
@@ -536,9 +576,16 @@ def measure(
         smiles: The molecule's SMILES as admission writes it.
         molecule: Its geometry, in aromir's canonical atom order.
         low: Its low-level Hessians.
-        correction: The printed correction, the seeds' mean for the molecule as computed.
+        corrections: The printed correction (its seeds' mean) and the molecule the
+            networks were given for it.
+
+    Raises:
+        ValueError: The networks were given another molecule or atom order than this one.
     """
-    printed = vibrations.vibrational_modes(low.hessian + correction, molecule)
+    # Before the presentations: their errors are caught as UNBUILT, and a correction for
+    # another molecule is a caller's defect, not a molecule that could not be measured.
+    _require_same_molecule(molecule, corrections.given_geometry)
+    printed = vibrations.vibrational_modes(low.hessian + corrections.mean, molecule)
     try:
         graph = graph_of(smiles, molecule)
         found = skeleton_symmetries(graph)
@@ -548,7 +595,7 @@ def measure(
     shifts = np.zeros((len(tried), len(printed.wavenumbers)))
     for row, change in zip(shifts, tried, strict=True):
         try:
-            modes = corrected_modes(release, molecule, low, change)
+            modes = corrected_modes(release, molecule, low, change, corrections)
         except UNBUILT as error:
             return _not_measured(
                 f"the networks could not correct the molecule given as {change.name}: "

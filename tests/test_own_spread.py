@@ -27,11 +27,12 @@ from aromir import admission, card, certificate, lowlevel, own_spread, release, 
 from aromir import vibrations as vib
 from aromir.anharmonic import step as anharmonic_step
 from aromir.constants import WAVENUMBERS_PER_HARTREE
+from aromir.molecule import Geometry
 
 from support import as_computed, random_hessian, uniform_spread, unmoved
 
 if TYPE_CHECKING:
-    from aromir.molecule import FloatArray, Geometry
+    from aromir.molecule import FloatArray
 
 LINE_CM = 3.0
 PIN_CM = 0.02
@@ -94,6 +95,12 @@ def _molecule(name: str) -> tuple[str, Geometry, FloatArray]:
 @cache
 def _v14() -> release.Release:
     return release.load(release.bundled().parent / "v1.4")
+
+
+def _none(molecule: Geometry, hessian: FloatArray) -> release.Corrections:
+    """Return no correction, as if the networks had been given the molecule as it is."""
+    zero = np.zeros_like(hessian)
+    return release.Corrections(zero, (zero,), molecule, hessian)
 
 
 def _low(hessian: FloatArray) -> lowlevel.LowLevel:
@@ -179,8 +186,9 @@ def test_each_stored_molecule_gets_its_own_measured_spread(name: str) -> None:
 def test_the_pinned_presentation_gives_the_pinned_spread(name: str) -> None:
     smiles, molecule, hessian = _molecule(name)
     pinned = _pinned_change(name)
-    printed = vib.vibrational_modes(hessian + _v14().corrections(molecule, hessian).mean, molecule)
-    modes = own_spread.corrected_modes(_v14(), molecule, _low(hessian), pinned)
+    corrections = _v14().corrections(molecule, hessian)
+    printed = vib.vibrational_modes(hessian + corrections.mean, molecule)
+    modes = own_spread.corrected_modes(_v14(), molecule, _low(hessian), pinned, corrections)
     shifts = own_spread.band_shifts(modes, printed)
     assert float(np.max(shifts)) == pytest.approx(LARGEST_CM[name][0], abs=PIN_CM)
     tried = _record(name)["own_spread"]["presentations"]
@@ -331,7 +339,7 @@ def _hydrogens_swapped() -> tuple[str, Geometry, FloatArray]:
 
 def test_a_check_that_cannot_run_licenses_no_band_and_says_why() -> None:
     smiles, molecule, hessian = _hydrogens_swapped()
-    found = own_spread.measure(_v14(), smiles, molecule, _low(hessian), np.zeros_like(hessian))
+    found = own_spread.measure(_v14(), smiles, molecule, _low(hessian), _none(molecule, hessian))
     assert found.spread_cm == ()
     assert found.refusal.startswith(
         "the geometry is not the molecule of its SMILES in the canonical atom order: "
@@ -367,8 +375,8 @@ def test_a_geometry_whose_elements_are_out_of_order_is_refused() -> None:
 
 def test_the_check_is_the_same_every_time() -> None:
     smiles, molecule, hessian = as_computed("benzonitrile")
-    first = own_spread.measure(_v14(), smiles, molecule, _low(hessian), np.zeros_like(hessian))
-    again = own_spread.measure(_v14(), smiles, molecule, _low(hessian), np.zeros_like(hessian))
+    first = own_spread.measure(_v14(), smiles, molecule, _low(hessian), _none(molecule, hessian))
+    again = own_spread.measure(_v14(), smiles, molecule, _low(hessian), _none(molecule, hessian))
     assert first.spread_cm == again.spread_cm
     assert first.change == again.change
     assert first.record() == again.record()
@@ -563,14 +571,15 @@ class _Networks:
         # The other answer is stiffer along the laboratory's z axis: no rotation leaves it alone.
         laboratory_z = np.kron(np.eye(molecule.n_atoms), np.diag([0.0, 0.0, 1.0]))
         delta = np.asarray(0.01 * hessian if self.answer == "scaled" else 0.02 * laboratory_z)
-        return release.Corrections(delta, (delta, delta))
+        return release.Corrections(delta, (delta, delta), molecule, hessian)
 
 
 def _measured(networks: _Networks) -> own_spread.OwnSpread:
     smiles, molecule, hessian = as_computed("benzonitrile")
     correction = 0.01 * hessian if networks.answer == "scaled" else np.zeros_like(hessian)
+    corrections = release.Corrections(correction, (correction,), molecule, hessian)
     return own_spread.measure(
-        cast("release.Release", networks), smiles, molecule, _low(hessian), correction
+        cast("release.Release", networks), smiles, molecule, _low(hessian), corrections
     )
 
 
@@ -582,9 +591,9 @@ def test_networks_that_turn_with_the_molecule_move_no_band() -> None:
 def test_networks_tied_to_the_laboratory_axes_move_bands_under_a_rotation_only() -> None:
     networks = _Networks("laboratory z")
     smiles, molecule, hessian = as_computed("benzonitrile")
-    correction = networks.corrections(molecule, hessian).mean
+    corrections = networks.corrections(molecule, hessian)
     found = own_spread.measure(
-        cast("release.Release", networks), smiles, molecule, _low(hessian), correction
+        cast("release.Release", networks), smiles, molecule, _low(hessian), corrections
     )
     assert max(found.spread_cm) > LINE_CM
     kinds = {change.name: change.kind for change in found.tried}
@@ -634,3 +643,53 @@ def test_the_card_states_the_rule_and_keeps_the_record_as_context() -> None:
     ) in text
     assert "they describe the network and decide no licence." in text
     assert "11.20 cm⁻¹ on 3 molecule(s) with a linear group" in text
+
+
+@dataclass
+class _Recording:
+    """Networks that answer nothing and remember every molecule they are given."""
+
+    given: list[Geometry]
+
+    def corrections(self, molecule: Geometry, hessian: FloatArray) -> release.Corrections:
+        self.given.append(molecule)
+        zero = np.zeros_like(hessian)
+        return release.Corrections(zero, (zero,), molecule, hessian)
+
+
+def test_a_presentation_is_made_of_the_molecule_the_networks_were_given() -> None:
+    smiles, molecule, hessian = as_computed("benzonitrile")
+    noise = np.random.default_rng(3).uniform(-1e-3, 1e-3, molecule.coords_bohr.shape)
+    computed = Geometry(molecule.symbols, molecule.coords_bohr + noise)
+    graph = own_spread.graph_of(smiles, molecule)
+    change = own_spread.changes(graph, own_spread.skeleton_symmetries(graph))[0]
+    networks = _Recording([])
+    zero = np.zeros_like(hessian)
+    given = release.Corrections(zero, (zero,), computed, hessian)
+    own_spread.corrected_modes(
+        cast("release.Release", networks), molecule, _low(hessian), change, given
+    )
+    expected, _ = change.apply(computed, hessian)
+    np.testing.assert_array_equal(networks.given[-1].coords_bohr, expected.coords_bohr)
+
+
+def test_a_correction_given_for_another_atom_order_is_refused() -> None:
+    smiles, molecule, hessian = as_computed("benzonitrile")
+    graph = own_spread.graph_of(smiles, molecule)
+    change = own_spread.changes(graph, own_spread.skeleton_symmetries(graph))[0]
+    order = tuple(range(molecule.n_atoms))[::-1]
+    relisted, relisted_hessian = own_spread.reordered(molecule, hessian, order)
+    zero = np.zeros_like(hessian)
+    other = release.Corrections(zero, (zero,), relisted, relisted_hessian)
+    with pytest.raises(ValueError, match="another molecule or atom order"):
+        own_spread.corrected_modes(_v14(), molecule, _low(hessian), change, other)
+
+
+def test_the_check_refuses_a_correction_given_for_another_atom_order() -> None:
+    smiles, molecule, hessian = as_computed("benzonitrile")
+    order = tuple(range(molecule.n_atoms))[::-1]
+    relisted, relisted_hessian = own_spread.reordered(molecule, hessian, order)
+    zero = np.zeros_like(hessian)
+    other = release.Corrections(zero, (zero,), relisted, relisted_hessian)
+    with pytest.raises(ValueError, match="another molecule or atom order"):
+        own_spread.measure(_v14(), smiles, molecule, _low(hessian), other)
