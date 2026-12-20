@@ -106,7 +106,6 @@ def test_a_measured_folder_is_not_loaded_as_unmeasured(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("seeds", "version", "said"),
     [
-        ((), "1.3", "0 seed"),
         ((0,), "1.3", "1 seed"),
         ((0, 1), "1.4", "different network versions"),
     ],
@@ -125,7 +124,15 @@ def test_a_held_out_molecule_among_the_trained_ones_is_refused(tmp_path: Path) -
     record = json.loads(path.read_text(encoding="utf-8"))
     record["trained_smiles"].append("C1=CC=CC=C1")  # benzene, held out in (a), written otherwise
     path.write_text(json.dumps(record), encoding="utf-8")
-    with pytest.raises(RefusedError, match="1 held-out molecule.* among the trained ones"):
+    with pytest.raises(RefusedError, match=r"1 held-out molecule.* among the trained ones"):
+        release.load_unmeasured(folder)
+
+
+def test_a_folder_without_seeds_is_refused(tmp_path: Path) -> None:
+    folder = _unmeasured_folder(tmp_path / "networks")
+    for path in folder.glob("seed-*"):
+        path.unlink()
+    with pytest.raises(RefusedError, match="0 seed"):
         release.load_unmeasured(folder)
 
 
