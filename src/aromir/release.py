@@ -744,30 +744,14 @@ class Corrections:
 
 
 @dataclass(frozen=True, eq=False)
-class Release:
-    """A loaded release: its networks, their recipes and file hashes, its folder and records."""
+class Networks:
+    """The seeds of one network version: networks, recipes, file hashes and their folder."""
 
     networks: tuple[DeltaHessianNetwork, ...]
     recipes: tuple[weights.Recipe, ...]
     tensor_sha256: tuple[str, ...]
     folder: Path
-    """The folder the release was read from, as an absolute path."""
-    evaluation: Evaluation
-    training: Training
-    invariance: Invariance | None = None
-    shipped: ReleaseNetworks | None = None
-    measurement: Training | None = None
-
-    def __post_init__(self) -> None:
-        """Refuse release networks without their measurement record, or the reverse."""
-        if (self.shipped is None) != (self.measurement is None):
-            msg = "release networks come with the measurement networks' record, and only they do"
-            raise ValueError(msg)
-
-    @property
-    def network_version(self) -> str:
-        """The version every part of the release belongs to."""
-        return self.evaluation.network_version
+    """The folder the seeds were read from, as an absolute path."""
 
     @property
     def seed_sha256(self) -> dict[str, str]:
@@ -776,31 +760,6 @@ class Release:
             seed_name(recipe.seed): sha256
             for recipe, sha256 in zip(self.recipes, self.tensor_sha256, strict=True)
         }
-
-    @property
-    def inside_package(self) -> bool:
-        """Tell whether the release is one of the folders that ship inside the package."""
-        return self.folder.parent == bundled().parent.resolve()
-
-    @property
-    def release_name(self) -> str:
-        """Name the release folder without the machine's paths.
-
-        A release inside the package is named by its place in it (``aromir/releases/v1.4``),
-        any other by its folder's name alone: the tensor hashes say which weights it holds.
-        """
-        if self.inside_package:
-            return f"aromir/releases/{self.folder.name}"
-        return self.folder.name
-
-    @property
-    def measured_training(self) -> Training:
-        """Return the training record the errors belong to.
-
-        That is the measurement networks' where the seeds are release networks, else the
-        seeds' own.
-        """
-        return self.training if self.measurement is None else self.measurement
 
     @property
     def reads_symmetrized(self) -> bool:
@@ -830,6 +789,70 @@ class Release:
         return Corrections(np.mean(per_seed, axis=0), per_seed, geometry, hessian)
 
 
+@dataclass(frozen=True, eq=False)
+class Release(Networks):
+    """A loaded release: its networks (``Networks``) and its records."""
+
+    evaluation: Evaluation
+    training: Training
+    invariance: Invariance | None = None
+    shipped: ReleaseNetworks | None = None
+    measurement: Training | None = None
+
+    def __post_init__(self) -> None:
+        """Refuse release networks without their measurement record, or the reverse."""
+        if (self.shipped is None) != (self.measurement is None):
+            msg = "release networks come with the measurement networks' record, and only they do"
+            raise ValueError(msg)
+
+    @property
+    def network_version(self) -> str:
+        """The version every part of the release belongs to."""
+        return self.evaluation.network_version
+
+    @property
+    def inside_package(self) -> bool:
+        """Tell whether the release is one of the folders that ship inside the package."""
+        return self.folder.parent == bundled().parent.resolve()
+
+    @property
+    def release_name(self) -> str:
+        """Name the release folder without the machine's paths.
+
+        A release inside the package is named by its place in it (``aromir/releases/v1.4``),
+        any other by its folder's name alone: the tensor hashes say which weights it holds.
+        """
+        if self.inside_package:
+            return f"aromir/releases/{self.folder.name}"
+        return self.folder.name
+
+    @property
+    def measured_training(self) -> Training:
+        """Return the training record the errors belong to.
+
+        That is the measurement networks' where the seeds are release networks, else the
+        seeds' own.
+        """
+        return self.training if self.measurement is None else self.measurement
+
+
+@dataclass(frozen=True, eq=False)
+class Unmeasured(Networks):
+    """Networks whose error has not been measured yet, with what they trained on.
+
+    Their folder has no ``evaluation.json``: the errors are what ``evaluation.measure`` is
+    about to find. No spectrum, card or certificate is made from them, since each of those
+    states an error.
+    """
+
+    training: Training
+
+    @property
+    def network_version(self) -> str:
+        """The version the seeds and the training record belong to."""
+        return self.training.network_version
+
+
 def _seed_correction(network: DeltaHessianNetwork, built: inputs.NetworkInputs) -> FloatArray:
     """Return one seed's ΔH, averaged over the maps the molecule was averaged over."""
     delta = weights.correction(network, built)
@@ -844,19 +867,25 @@ def _reasons_to_refuse(
     training: Training,
     invariance: Invariance | None,
 ) -> list[str]:
+    versions = {evaluation.network_version, training.network_version}
+    if invariance is not None:
+        versions.add(invariance.network_version)
+    reasons = _seed_reasons(recipes, versions)
+    reasons += _seeds_that_disagree(recipes, evaluation)
+    return reasons + _records_that_disagree(evaluation, training)
+
+
+def _seed_reasons(recipes: tuple[weights.Recipe, ...], record_versions: set[str]) -> list[str]:
+    """Name what keeps a folder's seeds from being one network version's, with its records."""
     reasons = []
     if len(recipes) < MIN_SEEDS:
         reasons.append(f"{len(recipes)} seed(s): a release needs at least {MIN_SEEDS}")
-    versions = {recipe.network_version for recipe in recipes}
-    versions |= {evaluation.network_version, training.network_version}
-    if invariance is not None:
-        versions.add(invariance.network_version)
+    versions = {recipe.network_version for recipe in recipes} | record_versions
     if len(versions) > 1:
         reasons.append(f"its parts are of different network versions: {sorted(versions)}")
     if len({(recipe.architecture, recipe.inputs) for recipe in recipes}) > 1:
         reasons.append("its seeds differ in architecture or input settings")
-    reasons += _seeds_that_disagree(recipes, evaluation)
-    return reasons + _records_that_disagree(evaluation, training)
+    return reasons
 
 
 def _invariance_reasons(
@@ -1208,4 +1237,40 @@ def load(folder: Path) -> Release:
         invariance=invariance,
         shipped=None if pair is None else pair[0],
         measurement=None if pair is None else pair[1],
+    )
+
+
+def load_unmeasured(folder: Path) -> Unmeasured:
+    """Load a folder of networks whose error has not been measured yet.
+
+    The folder holds the seeds and ``training.json``, as a release folder does, and no
+    ``evaluation.json``: that record is made from what ``evaluation.measure`` finds on
+    these networks.
+
+    Raises:
+        RefusedError: The folder holds an evaluation or a release record (``load`` reads
+            such a folder), a file is missing or damaged, or the seeds and the training
+            record do not belong together.
+    """
+    measured = [name for name in (EVALUATION_FILE, RELEASE_FILE) if (folder / name).exists()]
+    if measured:
+        reason = (
+            f"{folder}: it holds {' and '.join(measured)}, so its error has been measured "
+            "or its networks are release networks: such a folder is loaded as a release"
+        )
+        raise RefusedError([reason])
+    if not (folder / TRAINING_FILE).is_file():
+        raise RefusedError([f"{folder}: no {TRAINING_FILE}"])
+    training = _record(Training, folder, TRAINING_FILE)
+    loaded = _load_seeds(folder)
+    recipes = tuple(recipe for _, _, recipe in loaded)
+    reasons = _seed_reasons(recipes, {training.network_version})
+    if reasons:
+        raise RefusedError([f"{folder}: {reason}" for reason in reasons])
+    return Unmeasured(
+        networks=tuple(network for _, network, _ in loaded),
+        recipes=recipes,
+        tensor_sha256=tuple(weights.recorded_sha256(path) for path, _, _ in loaded),
+        folder=folder.resolve(),
+        training=training,
     )

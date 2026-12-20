@@ -46,7 +46,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from aromir.molecule import FloatArray
-    from aromir.release import Release
+    from aromir.release import Networks, Release
 
 BOOTSTRAP_DRAWS: Final = 4000
 BOOTSTRAP_SEED: Final = 20261116
@@ -140,7 +140,7 @@ def first_order_shifts(
     return np.asarray(shifts, dtype=float)
 
 
-def as_printed(reference: Reference, release: Release) -> tuple[Geometry, FloatArray, FloatArray]:
+def as_printed(reference: Reference, release: Networks) -> tuple[Geometry, FloatArray, FloatArray]:
     """Return the geometry, low-level and reference Hessians of the printed spectrum.
 
     Under networks that read symmetrized molecules ``aromir spectrum`` prints the
@@ -178,7 +178,7 @@ def _refuse_imaginary(name: str, which: str, low: vibrations.Modes) -> None:
         raise RefusedError([reason])
 
 
-def molecule_errors(reference: Reference, release: Release) -> MoleculeErrors:
+def molecule_errors(reference: Reference, release: Networks) -> MoleculeErrors:
     """Return a release's two kinds of error on one molecule.
 
     The molecule is read as ``aromir spectrum`` reads it: the networks are given the
@@ -311,13 +311,40 @@ def evaluate(release: Release, folder: Path) -> dict[str, Any]:
             f"({RELEASE_FILE} names their checkpoints)"
         )
         raise RefusedError([reason])
+    return measure(release, folder, release.evaluation.licence_line_cm)
+
+
+def measure(networks: Networks, folder: Path, line_cm: float) -> dict[str, Any]:
+    """Measure networks on every hold-out folder under a folder, against a stated line.
+
+    ``evaluate`` is this for a release, with its record's licence line. Networks whose
+    error has not been measured yet (``release.load_unmeasured``) have no record to take a
+    line from, so their line is stated.
+
+    Args:
+        networks: The seeds to measure.
+        folder: The folder with one sub-folder per hold-out.
+        line_cm: The line the resampling's share is counted against, in cm⁻¹.
+
+    Returns:
+        Per hold-out what ``evaluate`` returns.
+
+    Raises:
+        RefusedError: The folder holds no hold-out, or a hold-out no molecule or one
+            outside the agreed scope.
+        SymmetryError: The networks read symmetrized molecules and one of the hold-outs'
+            molecules cannot be symmetrized.
+        ValueError: The line is not a positive, finite number.
+    """
+    if not (np.isfinite(line_cm) and line_cm > 0):
+        msg = f"a line of {line_cm} cm⁻¹: it is a positive, finite number"
+        raise ValueError(msg)
     holdouts = sorted(path for path in folder.iterdir() if path.is_dir()) if folder.is_dir() else []
     if not holdouts:
         raise RefusedError([f"{folder}: no test-set folder in it"])
     references = {holdout.name: _references(holdout) for holdout in holdouts}
-    line = release.evaluation.licence_line_cm
     return {
-        name: holdout_errors([molecule_errors(one, release) for one in molecules], line)
+        name: holdout_errors([molecule_errors(one, networks) for one in molecules], line_cm)
         for name, molecules in references.items()
     }
 
