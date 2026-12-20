@@ -30,6 +30,7 @@ COVALENT_RADIUS_ANGSTROM: Final = {
     "N": 0.71,
     "O": 0.66,
     "F": 0.57,
+    "P": 1.07,
     "S": 1.05,
     "Cl": 1.02,
 }

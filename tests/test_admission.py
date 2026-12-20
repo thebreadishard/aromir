@@ -88,7 +88,7 @@ def test_an_xyz_without_a_neutral_bonding_pattern_is_refused(tmp_path: Path) -> 
 @pytest.mark.parametrize("smiles", ["Fc1ccccc1", "Clc1ccccc1", "Oc1ccc(F)c(Cl)c1"])
 def test_fluorine_and_chlorine_are_refused_as_outside_the_agreed_scope(smiles: str) -> None:
     reading = admission.read(smiles)
-    with pytest.raises(RefusedError, match="outside the agreed scope \\(C, H, N, O, S\\)"):
+    with pytest.raises(RefusedError, match="outside the agreed scope \\(C, H, N, O, P, S\\)"):
         admission.admit(reading)
 
 

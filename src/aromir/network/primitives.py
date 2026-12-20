@@ -118,6 +118,12 @@ class PrimitiveSettings(BaseModel):
     So does the coupling F_ij of a pair holding a dihedral, out-of-plane, linear or other
     primitive; a pair of bonds and angles keeps its coupling's sign, which is physical.
     """
+    phosphorus: bool = False
+    """A primitive's features hold an element slot for phosphorus, after the others.
+
+    Networks trained without it have no such slot and cannot read a molecule with
+    phosphorus.
+    """
 
     @model_validator(mode="after")
     def _sign_free_needs_cos(self) -> Self:
