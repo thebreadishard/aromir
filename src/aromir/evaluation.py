@@ -299,8 +299,9 @@ def evaluate(release: Release, folder: Path) -> dict[str, Any]:
     Raises:
         RefusedError: The folder holds no hold-out, or a hold-out no molecule or one
             outside the agreed scope (aromir refuses it at admission, so its error is
-            not one a user meets), or the release's seeds are release networks, which
-            trained on the hold-outs.
+            not one a user meets) or with an element the networks' inputs have no slot
+            for, or the release's seeds are release networks, which trained on the
+            hold-outs.
         SymmetryError: The networks read symmetrized molecules and one of the hold-outs'
             molecules cannot be symmetrized.
     """
