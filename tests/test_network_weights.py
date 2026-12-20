@@ -125,7 +125,7 @@ def test_an_unknown_parameter_is_refused() -> None:
         convert.state(trainer_state | {"body.extra.weight": torch.zeros(1)})
 
 
-FOUR_KEYS = {
+FOUR_KEYS: dict[str, Any] = {
     "angle_choice": "canonical_spatial",
     "dihedral_encoding": "cos",
     "linear_reference": "molecule",
@@ -135,13 +135,14 @@ FOUR_KEYS = {
 
 def test_a_checkpoint_from_before_the_phosphorus_slot_has_none() -> None:
     _, settings = convert.settings(_trainer_checkpoint() | FOUR_KEYS)
-    assert settings.primitives == PrimitiveSettings(**FOUR_KEYS)
+    assert settings.primitives == PrimitiveSettings.model_validate(FOUR_KEYS)
     assert not settings.primitives.phosphorus
 
 
 def test_a_checkpoint_s_phosphorus_setting_survives_the_conversion() -> None:
     checkpoint = _trainer_checkpoint() | FOUR_KEYS | {"phosphorus": True}
-    width = pattern.n_pair_features(PrimitiveSettings(**FOUR_KEYS, phosphorus=True))
+    with_slot = PrimitiveSettings.model_validate(FOUR_KEYS | {"phosphorus": True})
+    width = pattern.n_pair_features(with_slot)
     constructor = checkpoint["ctor"] | {"n_pair_features": width}
     _, settings = convert.settings(checkpoint | {"ctor": constructor})
     assert settings.primitives.phosphorus

@@ -53,7 +53,7 @@ def _methylphosphine() -> Geometry:
 
 @pytest.mark.parametrize("encoding", ["raw", "cos", "cossin"])
 def test_the_setting_adds_one_slot_to_each_half_of_a_pair(encoding: str) -> None:
-    without = PrimitiveSettings(dihedral_encoding=encoding)
+    without = PrimitiveSettings.model_validate({"dihedral_encoding": encoding})
     with_slot = without.model_copy(update={"phosphorus": True})
     assert pattern.n_pair_features(with_slot) == pattern.n_pair_features(without) + 2
     assert pattern.feature_elements(without) == pattern.FEATURE_ELEMENTS
