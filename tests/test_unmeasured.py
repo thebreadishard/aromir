@@ -95,14 +95,18 @@ def test_a_measured_folder_is_not_loaded_as_unmeasured(tmp_path: Path) -> None:
     with pytest.raises(RefusedError, match=r"it holds evaluation\.json"):
         release.load_unmeasured(folder)
     (folder / release.EVALUATION_FILE).unlink()
-    (folder / release.RELEASE_FILE).write_text("{}", encoding="utf-8")
-    with pytest.raises(RefusedError, match=r"it holds release\.json"):
-        release.load_unmeasured(folder)
+    for name in (release.RELEASE_FILE, release.MEASUREMENT_FILE):
+        (folder / name).write_text("{}", encoding="utf-8")
+        with pytest.raises(RefusedError, match=f"it holds {name.replace('.', '[.]')}"):
+            release.load_unmeasured(folder)
+        (folder / name).unlink()
+    assert release.load_unmeasured(folder).network_version == "1.3"
 
 
 @pytest.mark.parametrize(
     ("seeds", "version", "said"),
     [
+        ((), "1.3", "0 seed"),
         ((0,), "1.3", "1 seed"),
         ((0, 1), "1.4", "different network versions"),
     ],
@@ -112,6 +116,16 @@ def test_seeds_that_are_not_one_version_with_their_record_are_refused(
 ) -> None:
     folder = _unmeasured_folder(tmp_path / "networks", seeds=seeds, version=version)
     with pytest.raises(RefusedError, match=said):
+        release.load_unmeasured(folder)
+
+
+def test_a_held_out_molecule_among_the_trained_ones_is_refused(tmp_path: Path) -> None:
+    folder = _unmeasured_folder(tmp_path / "networks")
+    path = folder / release.TRAINING_FILE
+    record = json.loads(path.read_text(encoding="utf-8"))
+    record["trained_smiles"].append("C1=CC=CC=C1")  # benzene, held out in (a), written otherwise
+    path.write_text(json.dumps(record), encoding="utf-8")
+    with pytest.raises(RefusedError, match="1 held-out molecule.* among the trained ones"):
         release.load_unmeasured(folder)
 
 

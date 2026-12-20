@@ -140,7 +140,7 @@ def first_order_shifts(
     return np.asarray(shifts, dtype=float)
 
 
-def as_printed(reference: Reference, release: Networks) -> tuple[Geometry, FloatArray, FloatArray]:
+def as_printed(reference: Reference, networks: Networks) -> tuple[Geometry, FloatArray, FloatArray]:
     """Return the geometry, low-level and reference Hessians of the printed spectrum.
 
     Under networks that read symmetrized molecules ``aromir spectrum`` prints the
@@ -149,7 +149,7 @@ def as_printed(reference: Reference, release: Networks) -> tuple[Geometry, Float
 
     Args:
         reference: The test-set molecule as computed.
-        release: The networks it is measured for.
+        networks: The networks it is measured for.
 
     Returns:
         The geometry, the low-level Hessian and the reference Hessian, the given ones
@@ -159,7 +159,7 @@ def as_printed(reference: Reference, release: Networks) -> tuple[Geometry, Float
         SymmetryError: The networks read symmetrized molecules and this one cannot be
             symmetrized.
     """
-    if not release.reads_symmetrized:
+    if not networks.reads_symmetrized:
         return reference.geometry, reference.hessian, reference.reference_hessian
     averaged, maps = symmetry.symmetrized_geometry(reference.geometry)
     return (
@@ -178,8 +178,8 @@ def _refuse_imaginary(name: str, which: str, low: vibrations.Modes) -> None:
         raise RefusedError([reason])
 
 
-def molecule_errors(reference: Reference, release: Networks) -> MoleculeErrors:
-    """Return a release's two kinds of error on one molecule.
+def molecule_errors(reference: Reference, networks: Networks) -> MoleculeErrors:
+    """Return the two kinds of error of a version's networks on one molecule.
 
     The molecule is read as ``aromir spectrum`` reads it: the networks are given the
     molecule as computed, and the corrected and reference bands are those of the
@@ -195,12 +195,12 @@ def molecule_errors(reference: Reference, release: Networks) -> MoleculeErrors:
     """
     computed = vibrations.vibrational_modes(reference.hessian, reference.geometry)
     _refuse_imaginary(reference.name, "computed", computed)
-    geometry, low_hessian, reference_hessian = as_printed(reference, release)
+    geometry, low_hessian, reference_hessian = as_printed(reference, networks)
     low = vibrations.vibrational_modes(low_hessian, geometry)
     _refuse_imaginary(reference.name, "averaged", low)
     target = vibrations.vibrational_modes(reference_hessian, geometry)
     family = families.classify(geometry, low)
-    corrections = release.corrections(reference.geometry, reference.hessian)
+    corrections = networks.corrections(reference.geometry, reference.hessian)
     corrected = vibrations.vibrational_modes(low_hessian + corrections.mean, geometry)
     to_target = spectrum.partners(corrected, target)
     to_low = spectrum.partners(corrected, low)

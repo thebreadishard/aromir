@@ -765,7 +765,7 @@ class Networks:
     def reads_symmetrized(self) -> bool:
         """Tell whether the networks read molecules averaged over their symmetries.
 
-        The seeds agree on it: a release whose seeds differ in input settings is refused.
+        The seeds agree on it: a folder whose seeds differ in input settings is refused.
         """
         return self.recipes[0].inputs.symmetrized_at_bohr is not None
 
@@ -879,7 +879,7 @@ def _seed_reasons(recipes: tuple[weights.Recipe, ...], record_versions: set[str]
     """Name what keeps a folder's seeds from being one network version's, with its records."""
     reasons = []
     if len(recipes) < MIN_SEEDS:
-        reasons.append(f"{len(recipes)} seed(s): a release needs at least {MIN_SEEDS}")
+        reasons.append(f"{len(recipes)} seed(s): at least {MIN_SEEDS} are needed")
     versions = {recipe.network_version for recipe in recipes} | record_versions
     if len(versions) > 1:
         reasons.append(f"its parts are of different network versions: {sorted(versions)}")
@@ -1248,15 +1248,17 @@ def load_unmeasured(folder: Path) -> Unmeasured:
     these networks.
 
     Raises:
-        RefusedError: The folder holds an evaluation or a release record (``load`` reads
-            such a folder), a file is missing or damaged, or the seeds and the training
-            record do not belong together.
+        RefusedError: The folder holds an evaluation, a release or a measurement record
+            (``load`` reads such a folder), a file is missing or damaged, the seeds and
+            the training record do not belong together, or the record lists a held-out
+            molecule among the trained ones.
     """
-    measured = [name for name in (EVALUATION_FILE, RELEASE_FILE) if (folder / name).exists()]
+    names = (EVALUATION_FILE, RELEASE_FILE, MEASUREMENT_FILE)
+    measured = [name for name in names if (folder / name).exists()]
     if measured:
         reason = (
             f"{folder}: it holds {' and '.join(measured)}, so its error has been measured "
-            "or its networks are release networks: such a folder is loaded as a release"
+            "or its networks are release networks: such a folder is loaded with load"
         )
         raise RefusedError([reason])
     if not (folder / TRAINING_FILE).is_file():
@@ -1265,6 +1267,13 @@ def load_unmeasured(folder: Path) -> Unmeasured:
     loaded = _load_seeds(folder)
     recipes = tuple(recipe for _, _, recipe in loaded)
     reasons = _seed_reasons(recipes, {training.network_version})
+    held_out = {smiles for listed in training.held_out_smiles.values() for smiles in listed}
+    trained_on = sorted(held_out & set(training.trained_smiles))
+    if trained_on:
+        reasons.append(
+            f"{TRAINING_FILE} lists {len(trained_on)} held-out molecule(s) among the trained "
+            f"ones ({', '.join(trained_on)}): an error on them is no measurement"
+        )
     if reasons:
         raise RefusedError([f"{folder}: {reason}" for reason in reasons])
     return Unmeasured(
