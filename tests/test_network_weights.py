@@ -140,7 +140,7 @@ def test_a_checkpoint_from_before_the_phosphorus_slot_has_none() -> None:
 
 
 def test_a_checkpoint_s_phosphorus_setting_survives_the_conversion() -> None:
-    checkpoint = _trainer_checkpoint() | FOUR_KEYS | {"phosphorus": True}
+    checkpoint: dict[str, Any] = _trainer_checkpoint() | FOUR_KEYS | {"phosphorus": True}
     with_slot = PrimitiveSettings.model_validate(FOUR_KEYS | {"phosphorus": True})
     width = pattern.n_pair_features(with_slot)
     constructor = checkpoint["ctor"] | {"n_pair_features": width}
