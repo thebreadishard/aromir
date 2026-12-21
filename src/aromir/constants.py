@@ -41,14 +41,17 @@ ELEMENTS: Final[dict[str, Element]] = {
     "N": Element(7, 14.00307400443),
     "O": Element(8, 15.99491461957),
     "F": Element(9, 18.99840316273),
+    "P": Element(15, 30.97376199842),
     "S": Element(16, 31.9720711744),
     "Cl": Element(17, 34.968852682),
 }
-"""The elements of the network's training corpus, keyed by symbol (NIST isotope masses)."""
+"""The elements the package knows, keyed by symbol (NIST isotope masses)."""
 
-ADMITTED_ELEMENTS: Final[frozenset[str]] = frozenset({"H", "C", "N", "O", "S"})
+ADMITTED_ELEMENTS: Final[frozenset[str]] = frozenset({"H", "C", "N", "O", "P", "S"})
 """The elements a molecule may hold to be computed: the scope the project agreed on.
 
 Fluorine and chlorine are in the training corpus, so ``ELEMENTS`` keeps them, but they
 are outside that scope: aromir does not answer for a molecule with either and refuses it.
+An element of the scope is computed only under networks trained on it: a molecule with
+phosphorus is refused under networks whose training set holds none.
 """

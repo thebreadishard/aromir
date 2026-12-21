@@ -40,6 +40,7 @@ from aromir import families, spectrum, symmetry, vibrations
 from aromir.constants import ADMITTED_ELEMENTS, WAVENUMBERS_PER_HARTREE
 from aromir.errors import RefusedError
 from aromir.molecule import Geometry
+from aromir.network import pattern
 from aromir.release import RELEASE_FILE
 
 if TYPE_CHECKING:
@@ -298,8 +299,9 @@ def evaluate(release: Release, folder: Path) -> dict[str, Any]:
     Raises:
         RefusedError: The folder holds no hold-out, or a hold-out no molecule or one
             outside the agreed scope (aromir refuses it at admission, so its error is
-            not one a user meets), or the release's seeds are release networks, which
-            trained on the hold-outs.
+            not one a user meets) or with an element the networks' inputs have no slot
+            for, or the release's seeds are release networks, which trained on the
+            hold-outs.
         SymmetryError: The networks read symmetrized molecules and one of the hold-outs'
             molecules cannot be symmetrized.
     """
@@ -330,8 +332,9 @@ def measure(networks: Networks, folder: Path, line_cm: float) -> dict[str, Any]:
         Per hold-out what ``evaluate`` returns.
 
     Raises:
-        RefusedError: The folder holds no hold-out, or a hold-out no molecule or one
-            outside the agreed scope.
+        RefusedError: The folder holds no hold-out, or a hold-out no molecule, one
+            outside the agreed scope or one with an element the networks' inputs have
+            no slot for.
         SymmetryError: The networks read symmetrized molecules and one of the hold-outs'
             molecules cannot be symmetrized.
         ValueError: The line is not a positive, finite number.
@@ -343,10 +346,32 @@ def measure(networks: Networks, folder: Path, line_cm: float) -> dict[str, Any]:
     if not holdouts:
         raise RefusedError([f"{folder}: no test-set folder in it"])
     references = {holdout.name: _references(holdout) for holdout in holdouts}
+    _refuse_elements_without_a_slot(networks, references)
     return {
         name: holdout_errors([molecule_errors(one, networks) for one in molecules], line_cm)
         for name, molecules in references.items()
     }
+
+
+def _refuse_elements_without_a_slot(
+    networks: Networks, references: dict[str, list[Reference]]
+) -> None:
+    """Refuse test molecules the networks cannot read, before any is measured."""
+    slots = set(pattern.ALL_FEATURE_ELEMENTS)
+    for recipe in networks.recipes:
+        slots &= set(pattern.feature_elements(recipe.inputs.primitives))
+    unreadable = [
+        f"{holdout}/{one.name} ({', '.join(sorted(set(one.geometry.symbols) - slots))})"
+        for holdout, molecules in references.items()
+        for one in molecules
+        if set(one.geometry.symbols) - slots
+    ]
+    if unreadable:
+        reason = (
+            f"{len(unreadable)} molecule(s) with an element these networks' inputs have no "
+            f"slot for (they have one for {', '.join(sorted(slots))}): {', '.join(unreadable)}"
+        )
+        raise RefusedError([reason])
 
 
 def _references(holdout: Path) -> list[Reference]:

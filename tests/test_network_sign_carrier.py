@@ -203,7 +203,7 @@ def test_a_wag_s_value_enters_as_its_magnitude(pyramidal: Geometry) -> None:
     force = np.eye(len(built.internals))
     signed, unsigned = (pattern.build(built, force, "c", s) for s in (SIGNED, SIGN_FREE))
     diagonal = [n for n, (i, j) in enumerate(signed.pairs.tolist()) if i == j and i in wags]
-    slot = pattern._VALUE_SLOT  # noqa: SLF001  the slot's place is the module's own business
+    slot = pattern._slots(SIGNED).value  # noqa: SLF001  the slot's place is the module's own business
     # a diagonal pair's vector holds the primitive's features twice (their sum)
     np.testing.assert_allclose(signed.features[diagonal, slot] / 2, values, rtol=1e-5)
     np.testing.assert_allclose(unsigned.features[diagonal, slot] / 2, np.abs(values), rtol=1e-5)

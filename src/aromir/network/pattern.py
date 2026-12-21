@@ -36,6 +36,9 @@ REACH: Final[dict[str, int]] = {"c": 0, "d": 1, "e": 2, "f": 3}
 """Largest bond-graph distance between two disjoint primitives a pattern still pairs."""
 
 FEATURE_ELEMENTS: Final = ("H", "C", "N", "O", "S", "F", "Cl")
+PHOSPHORUS: Final = "P"
+"""The element with a slot only under ``PrimitiveSettings.phosphorus``, after the others."""
+ALL_FEATURE_ELEMENTS: Final = (*FEATURE_ELEMENTS, PHOSPHORUS)
 
 PAIR_CLASSES: Final = (
     "diag_bond",
@@ -55,12 +58,6 @@ _OFF_OTHER: Final = 5
 _FIRST_DISTANCE_CLASS: Final = 5  # a pair d bonds apart is class 5 + d
 
 _ELEMENT_SLOT: Final = len(PRIMITIVE_KINDS)
-_RING_FLAG_SLOT: Final = _ELEMENT_SLOT + len(FEATURE_ELEMENTS)
-_VALUE_SLOT: Final = _RING_FLAG_SLOT + 1
-_FORCE_CONSTANT_SLOT: Final = _RING_FLAG_SLOT + 2
-_ATOM_CLASS_SLOT: Final = _RING_FLAG_SLOT + 3
-_RING_COUNT_SLOT: Final = _ATOM_CLASS_SLOT + len(graph.ATOM_CLASSES)
-N_PRIMITIVE_FEATURES: Final = _RING_COUNT_SLOT + 1
 N_PAIR_EXTRAS: Final = 8
 # a value whose sign follows the atom order or the reference; a dihedral's is its encoding's
 _SIGNED_VALUE_KINDS: Final = frozenset({OUT_OF_PLANE, LINEAR_ANGLE, OTHER})
@@ -75,10 +72,65 @@ SIGN_ROW_DIAGONAL_CLASSES: Final = tuple(
 """The classes of the diagonal pairs of ``SIGN_ROW_KINDS`` rows."""
 
 
+def feature_elements(settings: PrimitiveSettings) -> tuple[str, ...]:
+    """Return the elements with a slot in a primitive's features, in slot order."""
+    return ALL_FEATURE_ELEMENTS if settings.phosphorus else FEATURE_ELEMENTS
+
+
+@dataclass(frozen=True)
+class _Slots:
+    """Where the parts of a primitive's feature vector lie under one recipe.
+
+    The kinds come first and the elements after them; ``sine`` is None unless the
+    dihedral encoding is ``cossin``.
+    """
+
+    elements: tuple[str, ...]
+    ring_flag: int
+    value: int
+    force_constant: int
+    atom_class: int
+    ring_count: int
+    sine: int | None
+    width: int
+
+
+def _slots(settings: PrimitiveSettings) -> _Slots:
+    elements = feature_elements(settings)
+    ring_flag = _ELEMENT_SLOT + len(elements)
+    atom_class = ring_flag + 3
+    ring_count = atom_class + len(graph.ATOM_CLASSES)
+    with_sine = settings.dihedral_encoding == "cossin"
+    return _Slots(
+        elements=elements,
+        ring_flag=ring_flag,
+        value=ring_flag + 1,
+        force_constant=ring_flag + 2,
+        atom_class=atom_class,
+        ring_count=ring_count,
+        sine=ring_count + 1 if with_sine else None,
+        width=ring_count + 1 + with_sine,
+    )
+
+
+def _element_slot(symbol: str, slots: _Slots) -> int:
+    if symbol not in slots.elements:
+        hint = (
+            "; networks whose recipe has the phosphorus setting have one for P"
+            if symbol == PHOSPHORUS
+            else ""
+        )
+        msg = (
+            f"an atom of element {symbol}: these networks' inputs have an element slot for "
+            f"{', '.join(slots.elements)}{hint}"
+        )
+        raise ValueError(msg)
+    return _ELEMENT_SLOT + slots.elements.index(symbol)
+
+
 def n_pair_features(settings: PrimitiveSettings) -> int:
-    """Return the length of a pair's feature vector under the given encoding."""
-    n_primitive = N_PRIMITIVE_FEATURES + (settings.dihedral_encoding == "cossin")
-    return 2 * n_primitive + N_PAIR_EXTRAS
+    """Return the length of a pair's feature vector under the given settings."""
+    return 2 * _slots(settings).width + N_PAIR_EXTRAS
 
 
 @dataclass(frozen=True, eq=False)
@@ -169,23 +221,22 @@ def _primitive_features(
     constant, atom-class counts, the atoms' ring count and, under ``cossin``, sin φ.
     """
     symbols = primitives.built_on.symbols
-    encoding = settings.dihedral_encoding
-    width = N_PRIMITIVE_FEATURES + (encoding == "cossin")
-    features = np.zeros((len(primitives.internals), width), dtype=np.float32)
+    slots = _slots(settings)
+    features = np.zeros((len(primitives.internals), slots.width), dtype=np.float32)
     for index, primitive in enumerate(primitives.internals):
         row = features[index]
         primitive_kind = kind(primitive)
         value, sine = _value_slots(primitives.value(index), primitive_kind, settings)
         row[primitive_kind] = 1.0
         for atom in primitives.atoms(index):
-            row[_ELEMENT_SLOT + FEATURE_ELEMENTS.index(symbols[atom])] += 1.0
-            row[_ATOM_CLASS_SLOT + graph.ATOM_CLASSES.index(topology.atom_classes[atom])] += 1.0
-            row[_RING_COUNT_SLOT] += topology.rings_per_atom[atom]
-        row[_RING_FLAG_SLOT] = float(_in_ring(primitive, primitive_kind, topology))
-        row[_VALUE_SLOT] = value
-        row[_FORCE_CONSTANT_SLOT] = float(diagonal[index])
-        if encoding == "cossin":
-            row[N_PRIMITIVE_FEATURES] = sine
+            row[_element_slot(symbols[atom], slots)] += 1.0
+            row[slots.atom_class + graph.ATOM_CLASSES.index(topology.atom_classes[atom])] += 1.0
+            row[slots.ring_count] += topology.rings_per_atom[atom]
+        row[slots.ring_flag] = float(_in_ring(primitive, primitive_kind, topology))
+        row[slots.value] = value
+        row[slots.force_constant] = float(diagonal[index])
+        if slots.sine is not None:
+            row[slots.sine] = sine
     return features
 
 

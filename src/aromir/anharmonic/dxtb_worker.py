@@ -32,7 +32,7 @@ import numpy as np
 
 FD_STEP = 1e-3
 """Bohr: the central differences' step on exact forces (truncation about 1e-6 relative)."""
-ATOMIC_NUMBERS = {"H": 1, "C": 6, "N": 7, "O": 8, "F": 9, "S": 16, "Cl": 17}
+ATOMIC_NUMBERS = {"H": 1, "C": 6, "N": 7, "O": 8, "F": 9, "P": 15, "S": 16, "Cl": 17}
 OPTIONS = {
     "maxiter": 200,
     "mixer": "anderson",

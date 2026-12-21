@@ -7,6 +7,14 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Phosphorus is in the agreed scope (H, C, N, O, P, S) and is a network input by the
+  networks' recipe: the primitive setting `phosphorus` adds an element slot for P to each
+  half of a pair's features. Networks without the setting, the bundled ones among them,
+  read exactly what they read before, have no such slot, and refuse a molecule with
+  phosphorus before anything is computed, since their training set holds none. The
+  package knows the element (mass, covalent radius 1.07 Å, the xtb worker's atomic
+  number); the anharmonic step still leaves a molecule with phosphorus uncorrected and
+  says so, as its model was trained without it.
 - Networks whose error has not been measured yet can be loaded and measured:
   `release.load_unmeasured` reads a folder of seeds with `training.json` and no
   `evaluation.json`, and `evaluation.measure` measures them on a folder of test sets

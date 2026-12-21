@@ -101,8 +101,8 @@ def settings(checkpoint: dict[str, Any]) -> tuple[Architecture, InputSettings]:
     fields = tuple(PrimitiveSettings.model_fields)
     primitive_keys = set(fields) & checkpoint.keys()
     # older checkpoints name a leading part (two before the linear reference, three before
-    # sign-free features) and used the defaults of the rest
-    if primitive_keys not in [set(fields[:n]) for n in (0, 2, 3, len(fields))]:
+    # sign-free features, four before the phosphorus slot) and used the defaults of the rest
+    if primitive_keys not in [set(fields[:n]) for n in (0, 2, 3, 4, len(fields))]:
         msg = f"the checkpoint names {sorted(primitive_keys)} without the other primitive settings"
         raise ValueError(msg)
     primitives = PrimitiveSettings(**{key: checkpoint[key] for key in primitive_keys})
