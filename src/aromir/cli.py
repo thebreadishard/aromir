@@ -27,8 +27,8 @@ EXIT_UNPHYSICAL: Final = 3
 
 
 RELEASE_HELP: Final = (
-    "the folder of a network release (default: the release inside the package, "
-    f"v{release.BUNDLED_VERSION})"
+    "the folder of a network release (default: the network of aromir "
+    f"{aromir.__version__}, inside the package)"
 )
 
 

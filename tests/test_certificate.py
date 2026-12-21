@@ -356,7 +356,7 @@ def test_the_record_and_its_text(
     assert text.startswith("# Certificate: c1ccccc1\n")
     assert "the training set spans 10–30 atoms: inside" in text
     assert (
-        f"*Network:* release v1.3, `{loaded.folder.name}` (a folder outside the package); the "
+        f"*Network:* record 1.3, `{loaded.folder.name}` (a folder outside the package); the "
         f"seeds' tensor files by SHA-256: seed-0 `{loaded.tensor_sha256[0]}`, seed-1 "
         f"`{loaded.tensor_sha256[1]}`.\n"
     ) in text
@@ -537,7 +537,9 @@ def test_an_anharmonic_step_prints_its_positions_and_names_its_exception_first(
     record = certificate.build(admitted, benzene, low, corrections, loaded, anharmonic=outcome)
     assert record["anharmonic"] == outcome.summary
     statement = record["statement"]
-    assert statement.startswith("c1ccccc1: the infrared spectrum of ΔH network")
+    assert statement.startswith(
+        "c1ccccc1: the infrared spectrum of a ΔH network from outside the package (record 1.3) ("
+    )
     exception = statement.index("Its positions are anharmonic where the anharmonic step applies")
     assert exception < statement.index("bands are licensed")
     assert "carried without a licence" in statement

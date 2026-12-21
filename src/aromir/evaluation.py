@@ -307,9 +307,9 @@ def evaluate(release: Release, folder: Path) -> dict[str, Any]:
     """
     if release.shipped is not None:
         reason = (
-            f"the folder ships release networks of v{release.network_version}, which trained "
-            "on the test sets: their error there is no measurement. The folder's errors were "
-            "measured on the version's measurement networks, which the package does not ship "
+            f"the folder ships the release networks of record {release.network_version}, which "
+            "trained on the test sets: their error there is no measurement. The folder's errors "
+            "were measured on the record's measurement networks, which the package does not ship "
             f"({RELEASE_FILE} names their checkpoints)"
         )
         raise RefusedError([reason])

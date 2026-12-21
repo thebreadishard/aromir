@@ -6,15 +6,15 @@ tags:
   - infrared-spectroscopy
   - hessian
   - equivariant
-model_name: aromir ΔH network v1.4
+model_name: An earlier ΔH network (record 1.4)
 ---
 
-# aromir ΔH network v1.4
+# An earlier ΔH network (record 1.4)
 
 A correction to the Hessian of an aromatic molecule. The network reads a cheap B3LYP/6-31G* Hessian and returns ΔH, the difference to ωB97X/6-31G* (the DFT proxy: the network's ΔH is trained on ωB97X − B3LYP Hessians). The corrected Hessian gives harmonic infrared band positions closer to that level at the cost of the cheap one.
 
 - **Seeds:** 3 (0, 1, 2); the applied correction is their mean, and their spread is reported per band.
-- **Networks:** The spectrum is made by the release networks of version 1.4, trained on the 1132 labelled entries of their training pool, the test sets' molecules included (1078 distinct neutral molecules by SMILES and the radical cations of 50 molecules): each of the 3 networks is fitted on a random 85 % of the entries and stopped on the other 15 %, a different 15 % per seed, so not every entry is fitted by every network (with 3 networks about 0.15³ ≈ 0.3 % by none). Its error bars were measured on the measurement networks of the same version — the same recipe trained without the test sets' molecules — on molecules those networks never saw; the release networks themselves have seen the test sets' molecules, so they have no out-of-sample error of their own.
+- **Networks:** The spectrum is made by the release networks, trained on the 1132 labelled entries of their training pool, the test sets' molecules included (1078 distinct neutral molecules by SMILES and the radical cations of 50 molecules): each of the 3 networks is fitted on a random 85 % of the entries and stopped on the other 15 %, a different 15 % per seed, so not every entry is fitted by every network (with 3 networks about 0.15³ ≈ 0.3 % by none). Its error bars were measured on the measurement networks of the same version — the same recipe trained without the test sets' molecules — on molecules those networks never saw; the release networks themselves have seen the test sets' molecules, so they have no out-of-sample error of their own.
 - **Licensed families:** ring-ip, CH-stretch, CH-oop, other (within 3 cm⁻¹ on test set (a): unseen molecules and on test set (b): held-out scaffolds).
 - **Not licensed:** none.
 - **On thin ground:** 'CH-oop' is within the licence line on test set (a) at 1.88 cm⁻¹, on 5 of the test set's 8 molecules (the others have no 'CH-oop' band): resampling the test set's molecules puts the error between 0.93 and 3.24 cm⁻¹, and 4% of the resamples lie above the line.
@@ -107,4 +107,4 @@ aromir uses the release inside the package; `--release <folder>` names another, 
 
 Weights and records: CC BY 4.0. Code: MIT, at https://github.com/thebreadishard/aromir.
 
-This card was written by `aromir card` from release v1.4's own files.
+This card was written by `aromir card` from the files of `aromir/releases/v1.4` (network record 1.4).

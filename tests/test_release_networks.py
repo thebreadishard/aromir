@@ -106,7 +106,7 @@ def test_the_sentence_says_what_made_the_spectrum_and_what_the_errors_are_of(
 ) -> None:
     sentence = release.made_by(pair)
     assert sentence.startswith(
-        "The spectrum is made by the release networks of version 1.3, trained on the 4 "
+        "The spectrum is made by the release networks, trained on the 4 "
         "labelled entries of their training pool, the test sets' molecules included (3 distinct "
         "neutral molecules by SMILES and the radical cations of 1 molecule): each of the 2 "
         "networks is fitted on a random 85 % of the entries and stopped on the other 15 %, a "
@@ -316,7 +316,9 @@ def test_a_cation_test_made_with_another_versions_recipe_names_it() -> None:
     test = CATION_TEST | {"recipe_version": "0.9"}
     record = release.Training.model_validate(RELEASE_TRAINING | {"cation_test": test})
     said = certificate.acquaintance("c1ccncc1", record, release.Training.model_validate(TRAINING))
-    assert "in a test made with v0.9's recipe, training on benzene's cation" in said
+    assert (
+        "in a test made with the recipe of network record 0.9, training on benzene's cation" in said
+    )
 
 
 def test_a_cation_test_whose_recipe_version_is_not_a_version_is_refused() -> None:

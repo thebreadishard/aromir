@@ -6,10 +6,10 @@ tags:
   - infrared-spectroscopy
   - hessian
   - equivariant
-model_name: aromir ΔH network v1.3
+model_name: An earlier ΔH network (record 1.3)
 ---
 
-# aromir ΔH network v1.3
+# An earlier ΔH network (record 1.3)
 
 A correction to the Hessian of an aromatic molecule. The network reads a cheap B3LYP/6-31G* Hessian and returns ΔH, the difference to ωB97X/6-31G* (the DFT proxy: the network's ΔH is trained on ωB97X − B3LYP Hessians). The corrected Hessian gives harmonic infrared band positions closer to that level at the cost of the cheap one.
 
@@ -105,4 +105,4 @@ aromir uses the release inside the package; `--release <folder>` names another, 
 
 Weights and records: CC BY 4.0. Code: MIT, at https://github.com/thebreadishard/aromir.
 
-This card was written by `aromir card` from release v1.3's own files.
+This card was written by `aromir card` from the files of `aromir/releases/v1.3` (network record 1.3).

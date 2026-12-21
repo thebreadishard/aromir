@@ -11,6 +11,7 @@ import numpy as np
 import pytest
 from rdkit import Chem
 
+import aromir
 from aromir import admission, card, certificate, cli, geometry, lowlevel, release, response
 from aromir.anharmonic import step as anharmonic_step
 from aromir.errors import RefusedError
@@ -249,7 +250,18 @@ def test_a_certificate_names_the_bundled_release_and_its_weights() -> None:
     assert record["network"]["release"] == "aromir/releases/v1.8"
     assert record["network"]["inside_package"] is True
     text = certificate.to_markdown(record)
-    assert "release v1.8, `aromir/releases/v1.8` (inside the package); the seeds'" in text
+    assert "record 1.8, `aromir/releases/v1.8` (inside the package); the seeds'" in text
+    named = f"c1ccccc1: the infrared spectrum of the ΔH network of aromir {aromir.__version__} ("
+    assert record["statement"].startswith(named)
+    assert "v1.8" not in record["statement"]
+    assert "## Spectrum, band by band (seeds 0, 1, 2)\n" in text
     assert str(release.bundled().parent) not in json.dumps(record) + text
     for sha256 in loaded.shipped.seed_sha256.values():
         assert f"`{sha256}`" in text
+
+
+def test_only_the_network_aromir_uses_by_itself_carries_its_version() -> None:
+    own = release.load(release.bundled())
+    assert own.reader_name == f"the ΔH network of aromir {aromir.__version__}"
+    earlier = release.load(release.bundled().parent / "v1.5")
+    assert earlier.reader_name == "an earlier ΔH network (record 1.5)"
