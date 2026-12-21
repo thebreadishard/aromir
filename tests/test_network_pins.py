@@ -15,7 +15,14 @@ from aromir.network import convert, inputs, weights
 from aromir.network.model import DeltaHessianNetwork
 
 PINS = Path(__file__).parent / "data" / "network"
-CONFIGURATIONS = ("carried_shape", "order_free", "parity_odd", "carrier", "symmetrized")
+CONFIGURATIONS = (
+    "carried_shape",
+    "order_free",
+    "parity_odd",
+    "carrier",
+    "symmetrized",
+    "phosphorus",
+)
 RELATIVE_TOLERANCE = 1e-5
 """Single-precision arithmetic in another order of summation; the ports agree to 3e-7."""
 
@@ -40,7 +47,16 @@ def _pins() -> list[tuple[str, Path]]:
 def test_every_configuration_is_pinned() -> None:
     pinned = {configuration for configuration, _ in _pins()}
     assert pinned == set(CONFIGURATIONS)
-    assert len(_pins()) == 25
+    assert len(_pins()) == 29
+
+
+def test_the_phosphorus_pins_meet_the_slot_filled_and_empty() -> None:
+    assert _network("phosphorus")[1].primitives.phosphorus
+    with_phosphorus = set()
+    for path in sorted(PINS.glob("phosphorus_*.npz")):
+        with np.load(path) as arrays:
+            with_phosphorus.add("P" in arrays["symbols"].tolist())
+    assert with_phosphorus == {True, False}
 
 
 @pytest.mark.parametrize(("configuration", "path"), _pins(), ids=lambda value: Path(value).stem)

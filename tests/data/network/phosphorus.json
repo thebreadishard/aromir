@@ -1,0 +1,24 @@
+{
+ "ctor": {
+  "n_s": 16,
+  "n_v": 16,
+  "n_blocks": 2,
+  "hidden": 24,
+  "tensor_input": false,
+  "aggregation": "sum",
+  "sqm_scale": true,
+  "n_pair_features": 68,
+  "parity_odd": false,
+  "sign_carrier": true
+ },
+ "head": "hybrid",
+ "pattern": "f",
+ "seed": 5,
+ "angle_choice": "canonical_spatial",
+ "dihedral_encoding": "cos",
+ "linear_reference": "molecule",
+ "sign_free": true,
+ "phosphorus": true,
+ "symmetrize": true,
+ "symmetrize_tol_bohr": 0.003
+}

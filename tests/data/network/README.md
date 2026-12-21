@@ -15,14 +15,21 @@ Written by `probes/aromir_network_golden.py` of `thebreadishard/udacity-capstone
   integer inputs (pattern pairs, pair classes, hinge classes, parities) that say where a
   mismatch starts.
 
-The five configurations: `carried_shape` (the carried recipe's switches: pattern f, pair
+The six configurations: `carried_shape` (the carried recipe's switches: pattern f, pair
 features, low-level share, sum pooling), `order_free` (canonical angle choice, cos-encoded
 dihedrals), `parity_odd` (the parity-odd factor, mean pooling, pattern d), `carrier`
 (the sign carrier on the retrain's inputs: canonical angle choice, cos-encoded dihedrals,
-the linear reference from the molecule, sign-free pair features) and `symmetrized`
-(release v1.8's inputs: `carrier` on the spatial angle choice, every molecule averaged over
-its symmetries at 3e-3 bohr before its inputs are built; its pins also hold the averaged
-geometry, `symmetrized_coords_bohr`).
+the linear reference from the molecule, sign-free pair features), `symmetrized`
+(the inputs of the networks aromir 0.1.0 ships: `carrier` on the spatial angle choice, every
+molecule averaged over its symmetries at 3e-3 bohr before its inputs are built; its pins also
+hold the averaged geometry, `symmetrized_coords_bohr`) and `phosphorus` (`symmetrized` with
+the phosphorus slot in the pair features, 68 wide).
+
+`phosphorus` (benzene, where the slot stays empty; phosphinine; phenylphosphine;
+phosphaethynylbenzene, phosphorus in a linear group) was written on 21 December 2026 with
+`aromir_network_golden.py <out> phosphorus`, torch 2.14.0, geomeTRIC 1.1.1, RDKit 2026.9.2
+and numpy 2.5.4. RDKit's force field has no parameters for two of these molecules and warns;
+the pin is the geometry it returns either way.
 
 `carrier` and the record `order_free.json`, which now names all four primitive settings as
 the trainer's records do, were written on 8 December 2026 with torch 2.14.0, geomeTRIC 1.1.1,
