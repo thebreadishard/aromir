@@ -7,6 +7,13 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Networks whose error has not been measured yet can be loaded and measured:
+  `release.load_unmeasured` reads a folder of seeds with `training.json` and no
+  `evaluation.json`, and `evaluation.measure` measures them on a folder of test sets
+  against a stated line. Until now a folder loaded only with an evaluation record, which
+  for a new set of networks exists only after the measurement. This is the Python
+  interface; `evaluation.evaluate` and the command `aromir evaluate` are unchanged and take
+  a release.
 - The anharmonic step (`aromir.anharmonic`): each band is printed at ν = ω + Δ_anh, the
   corrected harmonic position plus an anharmonic shift. The shift comes from a GFN2-xTB
   quartic force field (the xtb program's minimum, dxtb's Hessians by central differences of
