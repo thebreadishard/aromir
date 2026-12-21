@@ -124,13 +124,16 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - A reader meets one version number, the package's. The certificate's statement and the
   model card's title name the networks aromir uses by itself as "the ΔH network of aromir
-  <version>"; any other folder is "an earlier ΔH network" or "a ΔH network from outside
-  the package", with its record number. A network's own number (1.8 for the bundled one)
+  <version>"; any other folder is "another ΔH network in the package" or "a ΔH network
+  from outside the package", with its record number. A network's own number (1.8 for the bundled one)
   is its record number: unchanged in the record files and the folders' names, and printed
   in the certificate's network line ("record 1.8", where it said "release v1.8") and the
   card's last line. The band table's heading no longer repeats it, the sentence on release
   networks no longer names it, and a cation test made with another recipe says "the recipe
-  of network record 1.4". `certificate.json` keeps `network.version`. The four model
+  of network record 1.4". The help of `--release` names the package's version, and
+  `aromir evaluate` refuses "the release networks of record 1.8". Text a record file
+  holds is printed as it stands, so a note in `evaluation.json` can still say "v1.8".
+  `certificate.json` keeps `network.version`. The four model
   cards are written again; the bundled one names the package's version, so `aromir card`
   writes it again when that version changes (CI compares them).
 - `aromir evaluate`, `scripts/measure_invariance.py` and the certificate's own-spread check

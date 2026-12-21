@@ -102,7 +102,7 @@ this network the ΔH network of that version. The number in a release folder's n
 (`v1.8`) is the network's record number. It says which weights, it stands in the record
 files and in the certificate's network line beside the tensor hashes, and the sections
 below use it to tell the networks in `src/aromir/releases` apart: `v1.8` is the one aromir
-uses by itself, `v1.5`, `v1.4` and `v1.3` are earlier ones.
+uses by itself, `v1.5`, `v1.4` and `v1.3` are earlier ones, kept for `--release`.
 
 `--release <folder>` names another release. A release is a folder with one weight file
 and recipe per seed, `evaluation.json` (the

@@ -264,4 +264,15 @@ def test_only_the_network_aromir_uses_by_itself_carries_its_version() -> None:
     own = release.load(release.bundled())
     assert own.reader_name == f"the ΔH network of aromir {aromir.__version__}"
     earlier = release.load(release.bundled().parent / "v1.5")
-    assert earlier.reader_name == "an earlier ΔH network (record 1.5)"
+    assert earlier.reader_name == "another ΔH network in the package, record 1.5"
+
+
+def test_a_copy_of_the_bundled_folder_is_not_the_packages_network(tmp_path: Path) -> None:
+    copy = tmp_path / "v1.8"
+    shutil.copytree(release.bundled(), copy)
+    assert release.load(copy).reader_name == "a ΔH network from outside the package, record 1.8"
+
+
+def test_the_help_names_the_packages_version_not_the_networks_record() -> None:
+    assert f"the network of aromir {aromir.__version__}, inside the package" in cli.RELEASE_HELP
+    assert release.BUNDLED_VERSION not in cli.RELEASE_HELP.replace(aromir.__version__, "")

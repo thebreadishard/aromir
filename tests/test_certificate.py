@@ -538,7 +538,7 @@ def test_an_anharmonic_step_prints_its_positions_and_names_its_exception_first(
     assert record["anharmonic"] == outcome.summary
     statement = record["statement"]
     assert statement.startswith(
-        "c1ccccc1: the infrared spectrum of a ΔH network from outside the package (record 1.3) ("
+        "c1ccccc1: the infrared spectrum of a ΔH network from outside the package, record 1.3 ("
     )
     exception = statement.index("Its positions are anharmonic where the anharmonic step applies")
     assert exception < statement.index("bands are licensed")

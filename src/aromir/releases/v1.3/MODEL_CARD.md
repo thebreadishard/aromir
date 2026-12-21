@@ -6,10 +6,10 @@ tags:
   - infrared-spectroscopy
   - hessian
   - equivariant
-model_name: An earlier ΔH network (record 1.3)
+model_name: Another ΔH network in the package, record 1.3
 ---
 
-# An earlier ΔH network (record 1.3)
+# Another ΔH network in the package, record 1.3
 
 A correction to the Hessian of an aromatic molecule. The network reads a cheap B3LYP/6-31G* Hessian and returns ΔH, the difference to ωB97X/6-31G* (the DFT proxy: the network's ΔH is trained on ωB97X − B3LYP Hessians). The corrected Hessian gives harmonic infrared band positions closer to that level at the cost of the cheap one.
 

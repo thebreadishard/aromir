@@ -624,7 +624,7 @@ def made_by(release: Release) -> str:
         "entry is fitted by every network (with "
         f"{n} networks about {held:g}{str(n).translate(_SUPERSCRIPT)} ≈ "
         f"{100 * held**n:.1f} % by none). Its error bars were measured on the measurement "
-        "networks of the same version — the same recipe trained without the test sets' "
+        "networks of the same record — the same recipe trained without the test sets' "
         "molecules — on molecules those networks never saw; the release networks themselves "
         "have seen the test sets' molecules, so they have no out-of-sample error of their own."
     )
@@ -838,8 +838,8 @@ class Release(Networks):
         if self.folder == bundled().resolve():
             return f"the ΔH network of aromir {__version__}"
         if self.inside_package:
-            return f"an earlier ΔH network (record {self.network_version})"
-        return f"a ΔH network from outside the package (record {self.network_version})"
+            return f"another ΔH network in the package, record {self.network_version}"
+        return f"a ΔH network from outside the package, record {self.network_version}"
 
     @property
     def measured_training(self) -> Training:

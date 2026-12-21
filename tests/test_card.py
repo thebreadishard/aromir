@@ -26,8 +26,8 @@ def loaded(tmp_path_factory: pytest.TempPathFactory) -> release.Release:
 def test_the_card_states_the_releases_own_numbers(loaded: release.Release) -> None:
     text = card.to_markdown(loaded)
     assert text.startswith("---\nlicense: cc-by-4.0\n")
-    assert "# A ΔH network from outside the package (record 1.3)\n" in text
-    assert "model_name: A ΔH network from outside the package (record 1.3)\n" in text
+    assert "# A ΔH network from outside the package, record 1.3\n" in text
+    assert "model_name: A ΔH network from outside the package, record 1.3\n" in text
     assert f"from the files of `{loaded.folder.name}` (network record 1.3)." in text
     assert "- **Seeds:** 2 (0, 1)" in text
     assert (
