@@ -28,8 +28,9 @@ the phosphorus slot in the pair features, 68 wide).
 `phosphorus` (benzene, where the slot stays empty; phosphinine; phenylphosphine;
 phosphaethynylbenzene, phosphorus in a linear group) was written on 21 December 2026 with
 `aromir_network_golden.py <out> phosphorus`, torch 2.14.0, geomeTRIC 1.1.1, RDKit 2026.9.2
-and numpy 2.5.4. RDKit's force field has no parameters for two of these molecules and warns;
-the pin is the geometry it returns either way.
+and numpy 2.5.4. MMFF has no parameters for phosphaethynylbenzene, whose pin is the geometry
+as RDKit embeds it, not optimised; RDKit's UFF typer warns on the phosphorus of phosphinine
+and of phosphaethynylbenzene while embedding.
 
 `carrier` and the record `order_free.json`, which now names all four primitive settings as
 the trainer's records do, were written on 8 December 2026 with torch 2.14.0, geomeTRIC 1.1.1,
