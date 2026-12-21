@@ -37,6 +37,12 @@ LICENCE: Final = "cc-by-4.0"
 REPOSITORY: Final = "https://github.com/thebreadishard/aromir"
 
 
+def _title(release: Release) -> str:
+    """Return the networks' name for readers, as a title."""
+    name = release.reader_name
+    return name[0].upper() + name[1:]
+
+
 def _front_matter(release: Release) -> list[str]:
     """Return the metadata block model hubs read."""
     return [
@@ -48,7 +54,7 @@ def _front_matter(release: Release) -> list[str]:
         "  - infrared-spectroscopy",
         "  - hessian",
         "  - equivariant",
-        f"model_name: aromir ΔH network v{release.network_version}",
+        f"model_name: {_title(release)}",
         "---",
     ]
 
@@ -59,7 +65,7 @@ def _summary(release: Release) -> list[str]:
     unlicensed = [family for family in families.FAMILIES if family not in licensed]
     test_sets = " and on ".join(named_test_set(name, first=True) for name in evaluation.holdouts)
     return [
-        f"# aromir ΔH network v{release.network_version}",
+        f"# {_title(release)}",
         "",
         (
             "A correction to the Hessian of an aromatic molecule. The network reads a cheap "
@@ -548,8 +554,8 @@ def _use(release: Release) -> list[str]:
         f"Weights and records: CC BY 4.0. Code: MIT, at {REPOSITORY}.",
         "",
         (
-            f"This card was written by `aromir card` from release v{release.network_version}'s "
-            "own files."
+            f"This card was written by `aromir card` from the files of `{release.release_name}` "
+            f"(network record {release.network_version})."
         ),
     ]
 

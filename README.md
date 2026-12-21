@@ -6,10 +6,10 @@ and a certificate that says how far each band can be trusted.
 > **Status: pre-alpha (0.1.0.dev0).** The whole chain is in the package: the low level,
 > the network, the corrected spectrum and its certificate. Each step is tested on its
 > own; the test suite does not run the full chain (a real molecule takes minutes of
-> quantum chemistry). The full chain has been run by hand with network v1.3 on benzene,
+> quantum chemistry). The full chain has been run by hand with an earlier network on benzene,
 > benzonitrile, a methoxypicoline and 3-vinylfuran (16 November 2026; the records are
 > in `probes/results_m1` of thebreadishard/udacity-capstone-plan). The trained
-> weights of network v1.8 ship inside the package. Positions are anharmonic where
+> weights ship inside the package. Positions are anharmonic where
 > the anharmonic step applies, and that step is carried without a licence; see
 > [the anharmonic step's programs](#the-anharmonic-steps-programs).
 
@@ -28,7 +28,7 @@ SMILES or xyz
   → geometry optimisation                       (pyscf + geomeTRIC)
   → analytic Hessian and dipole derivatives     (pyscf)
   → the molecule averaged over its symmetries   (where the release's recipe says so)
-  → ΔH, the learned correction to the Hessian   (network v1.8, inside the package)
+  → ΔH, the learned correction to the Hessian   (the network inside the package)
   → band positions and heights
   → certificate: what each band rests on
 ```
@@ -57,8 +57,8 @@ aromir accepts neutral, closed-shell aromatic molecules of H, C, N, O, P and S, 
 project agreed on, and of those the elements its networks were trained on: the shipped
 networks have seen no phosphorus, so `aromir check` and `aromir spectrum` refuse a molecule
 with phosphorus until networks trained on it ship (`aromir baseline`, which uses no network,
-computes it). The networks' training corpus also holds F and Cl molecules (and v1.4's,
-v1.5's and v1.8's the radical cations of 50 molecules); aromir does not answer for fluorine
+computes it). The network's training corpus also holds F and Cl molecules and the radical
+cations of 50 molecules; aromir does not answer for fluorine
 or chlorine and refuses them. A molecule outside that domain is refused with the reasons,
 not answered badly:
 so is an isotope label, a SMILES with anything after it, and, for `aromir spectrum`, a
@@ -89,14 +89,20 @@ The result folder holds `geometry.json` (the optimised geometry), `lowlevel.npz`
 Hessian and the polar tensor), `baseline.json` (bands, checks and provenance) and
 `pyscf.log` (the quantum-chemistry log, written as the calculation runs).
 
-`aromir spectrum` adds the learned correction and the certificate, with the network
-release that ships inside the package (v1.8, in `src/aromir/releases/v1.8`, with its
-[model card](src/aromir/releases/v1.8/MODEL_CARD.md); v1.5, v1.4 and v1.3 stay beside it
-in `src/aromir/releases` for `--release`):
+`aromir spectrum` adds the learned correction and the certificate, with the network that
+ships inside the package (in `src/aromir/releases/v1.8`, with its
+[model card](src/aromir/releases/v1.8/MODEL_CARD.md)):
 
 ```console
 $ aromir spectrum "c1ccccc1" --out results/benzene
 ```
+
+aromir has one version number, the package's: the certificate and the model card call
+this network the ΔH network of that version. The number in a release folder's name
+(`v1.8`) is the network's record number. It says which weights, it stands in the record
+files and in the certificate's network line beside the tensor hashes, and the sections
+below use it to tell the networks in `src/aromir/releases` apart: `v1.8` is the one aromir
+uses by itself, `v1.5`, `v1.4` and `v1.3` are earlier ones, kept for `--release`.
 
 `--release <folder>` names another release. A release is a folder with one weight file
 and recipe per seed, `evaluation.json` (the

@@ -26,7 +26,9 @@ def loaded(tmp_path_factory: pytest.TempPathFactory) -> release.Release:
 def test_the_card_states_the_releases_own_numbers(loaded: release.Release) -> None:
     text = card.to_markdown(loaded)
     assert text.startswith("---\nlicense: cc-by-4.0\n")
-    assert "# aromir ΔH network v1.3" in text
+    assert "# A ΔH network from outside the package, record 1.3\n" in text
+    assert "model_name: A ΔH network from outside the package, record 1.3\n" in text
+    assert f"from the files of `{loaded.folder.name}` (network record 1.3)." in text
     assert "- **Seeds:** 2 (0, 1)" in text
     assert (
         "- **Licensed families:** ring-ip, CH-stretch, CH-oop (within 3 cm⁻¹ on "
@@ -56,7 +58,7 @@ def test_the_card_states_the_releases_own_numbers(loaded: release.Release) -> No
     assert f"- {n_parameters:,} parameters per seed." in text
     for sha256 in loaded.tensor_sha256:
         assert f"`{sha256}`" in text
-    assert text.endswith("own files.\n")
+    assert text.endswith("(network record 1.3).\n")
 
 
 def test_a_held_out_molecule_that_was_trained_on_is_not_counted_as_held_out(

@@ -51,6 +51,7 @@ from pydantic import (
 from rdkit import Chem, rdBase
 from safetensors import SafetensorError
 
+from aromir import __version__
 from aromir.admission import standard_smiles
 from aromir.constants import ELEMENTS
 from aromir.errors import RefusedError
@@ -615,15 +616,15 @@ def made_by(release: Release) -> str:
     n = len(release.networks)
     held = shipped.stopping_share
     return (
-        f"The spectrum is made by the release networks of version {release.network_version}, "
-        f"trained on the {shipped.n_entries} labelled entries of their training pool, the "
+        f"The spectrum is made by the release networks, trained on the {shipped.n_entries} "
+        "labelled entries of their training pool, the "
         f"test sets' molecules included ({pool(release.training)}): each of the {n} networks "
         f"is fitted on a random {100 * shipped.fitted_share:.0f} % of the entries and stopped "
         f"on the other {100 * held:.0f} %, a different {100 * held:.0f} % per seed, so not every "
         "entry is fitted by every network (with "
         f"{n} networks about {held:g}{str(n).translate(_SUPERSCRIPT)} ≈ "
         f"{100 * held**n:.1f} % by none). Its error bars were measured on the measurement "
-        "networks of the same version — the same recipe trained without the test sets' "
+        "networks of the same record — the same recipe trained without the test sets' "
         "molecules — on molecules those networks never saw; the release networks themselves "
         "have seen the test sets' molecules, so they have no out-of-sample error of their own."
     )
@@ -825,6 +826,20 @@ class Release(Networks):
         if self.inside_package:
             return f"aromir/releases/{self.folder.name}"
         return self.folder.name
+
+    @property
+    def reader_name(self) -> str:
+        """Name the networks as running text does.
+
+        A reader meets one version number, the package's: the networks aromir uses when no
+        release is named are the network of that version. A network's own number says which
+        weights; it names every other folder, and stands in the technical lines.
+        """
+        if self.folder == bundled().resolve():
+            return f"the ΔH network of aromir {__version__}"
+        if self.inside_package:
+            return f"another ΔH network in the package, record {self.network_version}"
+        return f"a ΔH network from outside the package, record {self.network_version}"
 
     @property
     def measured_training(self) -> Training:

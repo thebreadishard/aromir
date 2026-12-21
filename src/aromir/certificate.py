@@ -373,7 +373,11 @@ def _met(smiles: str, training: Training) -> str:
 
 def _cation_clause(test: CationTest) -> str:
     networks = "one network" if test.n_networks == 1 else f"{test.n_networks} networks"
-    made = "" if test.recipe_version is None else f" made with v{test.recipe_version}'s recipe"
+    made = (
+        ""
+        if test.recipe_version is None
+        else f" made with the recipe of network record {test.recipe_version}"
+    )
     return (
         f"its radical cation is in the networks' training data; in a test{made}, training on "
         f"{test.molecule}'s cation raised neutral {test.molecule}'s error from "
@@ -570,8 +574,8 @@ def _statement(
         )
     test_sets = " and ".join(named_test_set(name, first=True) for name in evaluation.holdouts)
     return (
-        f"{admitted.smiles}: the infrared spectrum of ΔH network "
-        f"v{release.network_version} ({len(release.networks)} seeds), {LEVEL_NOTE} towards "
+        f"{admitted.smiles}: the infrared spectrum of {release.reader_name} "
+        f"({len(release.networks)} seeds), {LEVEL_NOTE} towards "
         f"{evaluation.higher_level}{', ' if release.shipped is None else '. '}{made_by(release)} "
         f"Those molecules are {test_sets}. {positions}"
         f"{sum(row.licensed for row in rows)} of {len(rows)} bands are licensed: a band "
@@ -818,7 +822,7 @@ def _network_line(network: dict[str, Any]) -> str:
     where = "inside the package" if network["inside_package"] else "a folder outside the package"
     tensors = ", ".join(f"{name} `{sha256}`" for name, sha256 in network["tensor_sha256"].items())
     return (
-        f"*Network:* release v{network['version']}, `{network['release']}` ({where}); the "
+        f"*Network:* record {network['version']}, `{network['release']}` ({where}); the "
         f"seeds' tensor files by SHA-256: {tensors}."
     )
 
@@ -846,10 +850,7 @@ def to_markdown(record: dict[str, Any]) -> str:
         f"- {molecule['seen']}",
         *(f"- {change[0].upper()}{change[1:]}." for change in molecule["input_changes"]),
         "",
-        (
-            f"## Spectrum, band by band (network v{network['version']}, "
-            f"seeds {', '.join(str(seed) for seed in network['seeds'])})"
-        ),
+        (f"## Spectrum, band by band (seeds {', '.join(str(seed) for seed in network['seeds'])})"),
         "",
         *_band_lines(record),
         "",

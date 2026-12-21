@@ -18,8 +18,8 @@ body:
     id: release
     attributes:
       label: Network release
-      description: The folder given to `--release`, or, without it, the default release that `aromir spectrum --help` names.
-      placeholder: v1.8
+      description: The certificate's `Network:` line (the record number and the folder), or the folder given to `--release`.
+      placeholder: record 1.8, aromir/releases/v1.8
     validations:
       required: true
   - type: input
