@@ -9,6 +9,13 @@ correction is ΔH = Bᵀ ΔF B.
 The head sees only invariants, ΔF is invariant, and B turns with the frame, so ΔH turns
 with the molecule by construction. The operations and their order follow the code the
 weights were trained with; a regression pin holds the two to the same numbers.
+
+PaiNN is K. T. Schütt, O. T. Unke and M. Gastegger, "Equivariant message passing for the
+prediction of tensorial properties and molecular spectra", ICML 2021, PMLR 139, 9377-9388,
+https://proceedings.mlr.press/v139/schutt21a.html. Taken from it: scalar and vector
+features per atom, and an interaction's message and update. Mainly different: the message's
+filter also reads the Hessian's pair invariants, an atom starts from its element plus the
+invariants of its own Hessian block, and the read-out is the pair head, not a per-atom one.
 """
 
 from __future__ import annotations
