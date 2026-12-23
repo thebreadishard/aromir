@@ -261,6 +261,18 @@ with a JSON recipe. It is a rewrite of the code the weights are trained with, an
 regression pins hold the two to the same output: 16 molecule-and-configuration pairs
 agree to 3e-7 relative in ΔH, with every integer input identical.
 
+The encoder follows PaiNN: K. T. Schütt, O. T. Unke and M. Gastegger, "Equivariant message
+passing for the prediction of tensorial properties and molecular spectra", Proceedings of
+the 38th International Conference on Machine Learning, PMLR 139, 9377–9388 (2021),
+<https://proceedings.mlr.press/v139/schutt21a.html>. From the paper it takes the scalar
+and vector features per atom and the two halves of an interaction: the message from the
+neighbouring atoms through a filter, and the update that mixes the vectors and feeds their
+norms and scalar products back into the scalars. The main differences: the filter reads the
+low-level Hessian of each atom pair as rotation-invariant scalars beside the distance, and
+an atom starts from its element and the invariants of its own Hessian block; and the
+read-out is the pair head described above, an entry of ΔF per pair of internal
+coordinates, where the paper reads properties out per atom.
+
 The correction is symmetric and free of translations by construction. It is free of
 rotations and turns with the molecule where the internal coordinates hold no linear
 angle; the tests check that on biphenyl with random networks. A nitrile or an alkyne
