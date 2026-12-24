@@ -9,7 +9,7 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - `aromir.bands`: a mode's band and the kind the band belongs to, beside the four families
   and without changing them. A band is named by the atoms that move — which hydrogens,
-  which class of bond changes length most, how much of the motion points out of the nearest
+  whether one class of bond takes most of the change of bond lengths, how much points out of the nearest
   plane — so a C=O stretch, a nitrile stretch and an N–H stretch are told apart, and a
   twisted molecule or one with a methyl group keeps its C–H out-of-plane bends: the stored
   biphenyl has ten by this rule and none by the family rule. Five kinds, seventeen bands

@@ -200,6 +200,36 @@ def test_the_out_of_plane_share_of_any_motion_is_the_same_in_any_frame_and_order
         share, abs=1e-10
     )
     assert np.all(share > 0.05)
+    assert np.all(share <= 1.0 + 1e-12)
+
+
+@pytest.mark.parametrize(("height_angstrom", "expected"), [(0.0, 1.0), (0.05, 1.0), (0.2, 0.0)])
+def test_a_three_coordinate_atom_has_a_plane_only_when_it_is_planar(
+    height_angstrom: float, expected: float
+) -> None:
+    # 0.2 bohr above its neighbours' plane is the limit: 0.05 Å is inside, 0.2 Å outside.
+    ring = [[np.cos(angle), np.sin(angle), 0.0] for angle in (0.0, 2.1, 4.2)]
+    pyramid = Geometry.from_angstrom(("N", "H", "H", "H"), [[0.0, 0.0, height_angstrom], *ring])
+    lift = _mode(pyramid, 700.0, {0: np.array([0.0, 0.0, 1.0])})
+    assert bands.out_of_plane(pyramid, lift)[0] == pytest.approx(expected, abs=1e-9)
+
+
+def test_an_atom_between_two_planes_has_the_mean_of_both() -> None:
+    # Allene: the middle carbon has no plane, and its two neighbours' planes are perpendicular.
+    allene = Geometry.from_angstrom(
+        ("C", "C", "C", "H", "H", "H", "H"),
+        [
+            [0, 0, -1.31],
+            [0, 0, 0],
+            [0, 0, 1.31],
+            [0.93, 0, -1.87],
+            [-0.93, 0, -1.87],
+            [0, 0.93, 1.87],
+            [0, -0.93, 1.87],
+        ],
+    )
+    across = _mode(allene, 700.0, {1: np.array([1.0, 0.0, 0.0])})
+    assert bands.out_of_plane(allene, across)[0] == pytest.approx(0.5, abs=1e-9)
 
 
 def test_a_small_shift_of_a_linear_group_does_not_turn_the_out_of_plane_share() -> None:
@@ -210,7 +240,7 @@ def test_a_small_shift_of_a_linear_group_does_not_turn_the_out_of_plane_share() 
     steps = {nitrogen: normal, carbon: -0.9 * normal}
     in_plane = np.cross(normal, _along(molecule, nitrogen, carbon))
     coords = molecule.coords_bohr.copy()
-    coords[nitrogen] += 0.005 * in_plane
+    coords[nitrogen] += 0.05 * in_plane
     shifted = Geometry(molecule.symbols, coords)
     assert bands.out_of_plane(molecule, _mode(molecule, 650.0, steps))[0] > 0.99
     assert bands.out_of_plane(shifted, _mode(shifted, 650.0, steps))[0] > 0.99
@@ -251,9 +281,11 @@ def test_the_partners_of_a_degenerate_pair_share_a_band_in_any_basis() -> None:
         ("Pc1ccccc1", "P", 3, 2350.0, "SH-PH-stretch"),
         ("c1ccccc1", "C", 3, 2000.0, "CH-sp2-stretch"),  # the stretch window holds 2000
         ("c1ccccc1", "C", 3, 1999.9, "other"),  # and the in-plane window ends at 1950
+        ("C#Cc1ccccc1", "C", 2, 1950.0, "other"),  # a hydrogen mode is no triple-bond stretch
         ("Cc1ccccc1", "C", 4, 1400.0, "CH-sp3-deformation"),
         ("Cc1ccccc1", "C", 4, 150.0, "hydrogen-torsion"),
         ("Oc1ccccc1", "O", 2, 350.0, "hydrogen-torsion"),
+        ("Sc1ccccc1", "S", 2, 350.0, "hydrogen-torsion"),
         ("C#Cc1ccccc1", "C", 2, 350.0, "far-infrared"),  # an alkyne hydrogen is no rotor
     ],
 )
@@ -271,6 +303,8 @@ def test_a_hydrogen_mode_is_named_by_the_atom_it_sits_on(
         ("O=Cc1ccccc1", "O", "C", 1750.0, "CO-stretch"),
         ("O=Cc1ccccc1", "O", "C", 1550.0, "CO-stretch"),  # the C=O window holds 1550
         ("O=Cc1ccccc1", "O", "C", 1549.9, "CC-stretch"),
+        ("O=Cc1ccccc1", "O", "C", 1949.9, "CO-stretch"),
+        ("O=Cc1ccccc1", "O", "C", 1950.0, "other"),  # the C=O window ends at 1950
         ("O=Cc1ccccc1", "O", "C", 1300.0, "CC-stretch-CH-bend"),
         ("N#Cc1ccccc1", "N", "C", 2300.0, "triple-bond-stretch"),
         ("N#Cc1ccccc1", "N", "C", 2500.0, "other"),  # the triple-bond window ends at 2500
@@ -360,6 +394,32 @@ def test_a_substituent_moving_out_of_the_ring_plane_is_out_of_plane(
     steps = {atom: normal, other: partner_step * normal}
     assert _band(molecule, 780.0, steps) == "oop-deformation"
     assert bands.out_of_plane(molecule, _mode(molecule, 780.0, steps))[0] > 0.95
+
+
+@pytest.mark.parametrize("wavenumber", [800.0, 1040.0])
+def test_a_methyl_hydrogen_out_of_the_ring_plane_is_no_ring_hydrogen(wavenumber: float) -> None:
+    toluene = geometry.start_from_smiles("Cc1ccccc1")
+    hydrogen, _ = _hydrogen_on(toluene, "C", 4)
+    assert _band(toluene, wavenumber, {hydrogen: _ring_normal(toluene)}) == "oop-deformation"
+
+
+def test_a_hydrogen_stretch_shared_by_three_classes_goes_to_the_largest() -> None:
+    cresol = geometry.start_from_smiles("Cc1ccc(O)cc1")
+    steps = {}
+    for element, n_neighbours, size in (("C", 3, 1.0), ("C", 4, 1.1), ("O", 2, 1.0)):
+        hydrogen, parent = _hydrogen_on(cresol, element, n_neighbours)
+        steps[hydrogen] = size * _along(cresol, hydrogen, parent)
+    assert _band(cresol, 3000.0, steps) == "CH-sp3-stretch"
+
+
+def test_a_hydrogen_bend_that_moves_a_carbonyl_a_little_is_no_carbonyl_stretch() -> None:
+    # Only the C=O bond changes length, but the motion is that of an N–H hydrogen.
+    benzamide = geometry.start_from_smiles("NC(=O)c1ccccc1")
+    hydrogen, nitrogen = _hydrogen_on(benzamide, "N", 3)
+    oxygen, carbon = _bond(benzamide, "O", "C")
+    across = np.cross(_along(benzamide, hydrogen, nitrogen), _ring_normal(benzamide))
+    steps = {hydrogen: across, oxygen: 0.03 * _along(benzamide, oxygen, carbon)}
+    assert _band(benzamide, 1620.0, steps) == "CC-stretch"
 
 
 def test_a_hydroxyl_torsion_in_the_window_is_an_out_of_plane_deformation() -> None:

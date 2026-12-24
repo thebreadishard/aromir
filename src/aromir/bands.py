@@ -3,11 +3,13 @@
 A finer rule than the four families of ``aromir.families``, which stay as they are: the
 released networks' errors are measured per family. The families are windows on the
 wavenumber axis, so a C=O stretch, a nitrile stretch and a ring pucker all end in
-"other". A band is named by the atoms that move: which hydrogens, which class of bond
-changes length most, and how much of the motion points out of the nearest plane. Planes
-are local — a planar atom of three neighbours, or a bent one between two heavy atoms, has
-its own, and every other atom takes that of the nearest such atom along the bonds — so a
-molecule with a methyl group or a twist still has its out-of-plane bends.
+"other". A band is named by the atoms that move: which hydrogens, whether one class of
+bond takes more than half of the change of the bond lengths between heavy atoms, and how
+much of the motion points out of the nearest plane. Planes are local — a planar atom of
+three neighbours, or a bent one between two heavy atoms, has its own, and every other atom
+takes those of the nearest such atoms along the bonds, the mean over them where several
+are as near — so a molecule with a methyl group or a twist still has its out-of-plane
+bends.
 
 Two levels: five kinds, each with its bands. The bands follow the features astronomers
 assign in the infrared emission of aromatic molecules (3.3, 3.4, 6.2, 7.7, 8.6, 11–14 and
@@ -17,19 +19,24 @@ Where the rule is soft. In a rigid aromatic molecule a mode between 600 and 1050
 out of plane or it is not; in a floppy one (a diaryl ether, a phosphine) a mode can be
 half of each, and ``out_of_plane`` returns the share so that a reader can count such
 modes. A C–H wag and a ring pucker mix in every molecule, so the border between the two
-out-of-plane bands is softer than that of their kind.
+out-of-plane bands is softer than that of their kind. The plane itself is the second
+soft place: an atom at the limit of planar or of bent (an amide or diarylamine nitrogen, a
+cumulated N=C=S) has its own plane on one side of the limit and its ring's on the other,
+which turns the share of that atom and of what hangs on it.
 
 Every share is a sum of squares over atoms, or over bonds of one class, so it does not
 depend on the frame, the atom order or a mode's sign, nor on the basis chosen inside a
-pair of modes that symmetry makes degenerate.
+pair of modes that symmetry makes degenerate. A share of exactly one half — an atom
+between two perpendicular planes moving across both — is decided by rounding.
 
-What the rule does not tell apart: a C≡P stretch lies far below the triple-bond window and
-counts as a C–C stretch; an S=O or P=O stretch counts with the bands of its window; the
-stretch of a cumulated N=C=O is a triple-bond stretch when its C=N part changes most and
-"other" when its C=O part does, as a ketene's is; the single bond between two triple bonds
-counts with them; an in-plane wag of an N–H, O–H or CH₂ group below 950 cm⁻¹ counts with
-the skeleton, and an X–H torsion between 600 and 1050 cm⁻¹ with the out-of-plane
-deformations.
+What the rule does not tell apart: a C≡P stretch lies far below the triple-bond window
+and counts with the bands of its window, as an S=O or P=O stretch does; the stretch of a
+cumulated N=C=O is a triple-bond stretch when its C=N part takes more than half of the
+change and "other" when it does not, as a ketene's is; the single bond between two triple
+bonds counts with them; an NH₂ scissor counts as the C–C stretch of its window; an
+in-plane wag of an N–H, O–H or CH₂ group below 950 cm⁻¹ counts with the skeleton; and
+between 600 and 1050 cm⁻¹ an X–H torsion and the rock of a methyl or CH₂ group out of the
+ring plane count with the out-of-plane deformations.
 """
 
 from __future__ import annotations
@@ -103,14 +110,15 @@ RULES: Final[dict[Band, str]] = {
     "NH-OH-stretch": "the same on nitrogen or oxygen",
     "SH-PH-stretch": "the same on sulfur or phosphorus",
     "triple-bond-stretch": (
-        "between 1900 and 2500 cm⁻¹, and more than half of the squared change of bond lengths "
-        "in bonds that join a carbon to a carbon or a nitrogen, both of at most two "
-        "neighbours: C≡C and C≡N (4.4–4.8 µm)"
+        "between 1900 and 2500 cm⁻¹, at most half of its motion on hydrogens, and more than "
+        "half of the squared change of the lengths of the bonds between heavy atoms in bonds "
+        "that join a carbon to a carbon or a nitrogen, both of at most two neighbours: C≡C "
+        "and C≡N (4.4–4.8 µm)"
     ),
     "CO-stretch": (
-        "between 1550 and 1950 cm⁻¹, and more than half of the squared change of bond lengths "
-        "in bonds of a carbon to an oxygen with no other neighbour: the C=O stretch "
-        "(5.6–6.0 µm)"
+        "between 1550 and 1950 cm⁻¹, at most half of its motion on hydrogens, and more than "
+        "half of that change in bonds of a carbon to an oxygen with no other neighbour: the "
+        "C=O stretch (5.6–6.0 µm)"
     ),
     "CH-sp3-deformation": (
         "between 950 and 1950 cm⁻¹, not one of the two out-of-plane bands, with more than half "
@@ -125,8 +133,8 @@ RULES: Final[dict[Band, str]] = {
     ),
     "CH-oop": (
         "between 600 and 1050 cm⁻¹, at least half of its motion out of plane, and at least "
-        "half of its motion that of hydrogens on three-coordinate carbons out of that "
-        "carbon's plane: the C–H out-of-plane bends (11–14 µm)"
+        "half of its motion that of hydrogens on three-coordinate carbons out of the nearest "
+        "plane: the C–H out-of-plane bends (11–14 µm)"
     ),
     "oop-deformation": (
         "between 600 and 1050 cm⁻¹ and at least half of its motion out of plane, but less "
@@ -150,13 +158,14 @@ RULES: Final[dict[Band, str]] = {
 
 A mode has the first band, in this order, whose rule it meets; the two out-of-plane bands
 are tried before the other bands of the windows they share. A window holds its lower edge
-and not its upper one.
+and not its upper one; the lowest starts above 0.
 """
 
 _HALF: Final = 0.5
 _STRETCH_FROM: Final = 2000.0
 _TRIPLE_WINDOW: Final = (1900.0, 2500.0)
 _CARBONYL_WINDOW: Final = (1550.0, 1950.0)
+# The families' out-of-plane window, which leaves both edges out; this one holds 600.
 _OOP_WINDOW: Final = (600.0, 1050.0)
 _IN_PLANE_WINDOW: Final = (950.0, 1950.0)
 _CC_STRETCH_FROM: Final = 1500.0
@@ -168,8 +177,8 @@ _TWO_NEIGHBOURS: Final = 2
 _PLANAR_WITHIN_BOHR: Final = 0.2
 """A three-coordinate atom is planar when it lies this close to its neighbours' plane."""
 _BENT_SINE: Final = 0.3
-"""An atom between two heavy atoms has a plane of its own from this sine of its angle on;
-a nitrile or alkyne carbon, at 180° within a few degrees, has none."""
+"""An atom between two heavy atoms has a plane of its own above this sine of its angle,
+17° from straight; a nitrile or alkyne carbon, near 180°, has none."""
 
 _STRETCH_BANDS: Final[dict[HydrogenClass, Band]] = {
     "sp2": "CH-sp2-stretch",
@@ -207,7 +216,8 @@ class _Motion:
         on_hydrogens: The share on each class of hydrogen.
         out_of_plane: The share along the normals of the nearest planes.
         hydrogens_out_of_plane: The part of that share on hydrogens of three-coordinate carbons.
-        stretched: Per class of bond, its share of the squared change of all bond lengths.
+        stretched: Per class of bond, its share of the squared change of the lengths of all
+            bonds between heavy atoms.
     """
 
     position: float
@@ -276,7 +286,8 @@ def _nearest_planes(bonds: list[set[int]], own: dict[int, FloatArray], atom: int
     while shell and not shell & own.keys():
         shell = {other for member in shell for other in bonds[member]} - seen
         seen |= shell
-    return np.array([own[member] for member in sorted(shell & own.keys())], dtype=float)
+    nearest = [own[member] for member in sorted(shell & own.keys())]
+    return np.array(nearest, dtype=float).reshape(-1, 3)
 
 
 def _bonds(
@@ -356,7 +367,9 @@ def _motions(geometry: Geometry, modes: Modes) -> list[_Motion]:
 def _stretch(motion: _Motion) -> Band | None:
     """Name a hydrogen stretch by its hydrogens, a triple-bond or C=O stretch by its bonds."""
     on_hydrogens = motion.on_hydrogens
-    if motion.position >= _STRETCH_FROM and sum(on_hydrogens.values()) > _HALF:
+    if sum(on_hydrogens.values()) > _HALF:
+        if motion.position < _STRETCH_FROM:
+            return None
         return _STRETCH_BANDS[max(on_hydrogens, key=lambda name: on_hydrogens[name])]
     if _TRIPLE_WINDOW[0] <= motion.position < _TRIPLE_WINDOW[1] and (
         motion.stretched["triple"] > _HALF
