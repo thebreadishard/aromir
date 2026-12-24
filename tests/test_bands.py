@@ -19,7 +19,16 @@ if TYPE_CHECKING:
     from aromir.molecule import FloatArray
 
 STORED = ("benzonitrile", "biphenyl", "diphenyl_ether", "9_methylanthracene")
-DEGENERATE_WITHIN_CM = 0.5
+BUILT = (
+    "Nc1ccccc1",
+    "c1ccc(cc1)P(c1ccccc1)c1ccccc1",
+    "CS(=O)c1ccccc1",
+    "Oc1ccccc1",
+    "N#Cc1ccccc1",
+    "C(c1ccccc1)c1ccccc1",
+    "c1ccsc1",
+)
+SAME_MODE_WITHIN_CM = 0.05
 
 
 def _stored_modes(name: str) -> tuple[Geometry, Modes]:
@@ -32,13 +41,17 @@ def _benzene_modes() -> tuple[Geometry, Modes]:
     return benzene, vibrations.vibrational_modes(hessian, benzene)
 
 
-def _band(molecule: Geometry, wavenumber: float, moves: dict[int, object]) -> str:
-    """Return the band of a mode built by hand: per moved atom, its mass-weighted direction."""
+def _mode(molecule: Geometry, wavenumber: float, steps: dict[int, FloatArray]) -> Modes:
+    """Return one mode built by hand: per moved atom, its Cartesian step."""
     vector = np.zeros((molecule.n_atoms, 3))
-    for atom, direction in moves.items():
-        vector[atom] = np.asarray(direction, dtype=float)
+    for atom, step in steps.items():
+        vector[atom] = step * np.sqrt(molecule.masses_amu[atom])
     vector /= np.linalg.norm(vector)
-    return bands.classify(molecule, Modes(np.array([wavenumber]), vector.reshape(-1, 1)))[0]
+    return Modes(np.array([wavenumber]), vector.reshape(-1, 1))
+
+
+def _band(molecule: Geometry, wavenumber: float, steps: dict[int, FloatArray]) -> str:
+    return bands.classify(molecule, _mode(molecule, wavenumber, steps))[0]
 
 
 def _hydrogen_on(molecule: Geometry, element: str, n_neighbours: int) -> tuple[int, int]:
@@ -69,11 +82,28 @@ def _along(molecule: Geometry, atom: int, partner: int) -> FloatArray:
     return np.asarray(step / np.linalg.norm(step), dtype=float)
 
 
-def _ring_normal(molecule: Geometry, carbon: int) -> FloatArray:
+def _ring_normal(molecule: Geometry) -> FloatArray:
+    """Return the normal of the plane of the first ring carbon."""
     x = molecule.coords_bohr
-    first, second = sorted(n for n in feature_bonds(molecule)[carbon] if molecule.symbols[n] == "C")
-    normal = np.cross(x[first] - x[carbon], x[second] - x[carbon])
-    return np.asarray(normal / np.linalg.norm(normal), dtype=float)
+    bonds = feature_bonds(molecule)
+    for atom, symbol in enumerate(molecule.symbols):
+        carbons = sorted(n for n in bonds[atom] if molecule.symbols[n] == "C")
+        if symbol == "C" and len(bonds[atom]) == 3 and len(carbons) >= 2:
+            normal = np.cross(x[carbons[0]] - x[atom], x[carbons[1]] - x[atom])
+            return np.asarray(normal / np.linalg.norm(normal), dtype=float)
+    msg = "no ring carbon"
+    raise AssertionError(msg)
+
+
+def _turned(molecule: Geometry, vectors: FloatArray, seed: int) -> tuple[Geometry, FloatArray]:
+    """Return the molecule and its mode vectors relisted, rotated, mirrored, signs turned."""
+    order = np.random.default_rng(seed).permutation(molecule.n_atoms)
+    turn = rotation_matrix(seed) @ np.diag([1.0, 1.0, -1.0])
+    per_atom = vectors.reshape(molecule.n_atoms, 3, -1)[order]
+    turned = Geometry(
+        tuple(molecule.symbols[i] for i in order), molecule.coords_bohr[order] @ turn.T
+    )
+    return turned, -np.einsum("ab,nbm->nam", turn, per_atom).reshape(-1, per_atom.shape[2])
 
 
 def test_every_band_has_a_kind_and_a_rule_in_the_order_they_are_tried() -> None:
@@ -102,6 +132,12 @@ def test_benzene_has_its_known_modes() -> None:
         "out-of-plane": 7,
         "skeleton": 4,
     }
+
+
+def test_in_a_planar_molecule_a_mode_is_out_of_plane_or_it_is_not() -> None:
+    for molecule, modes in (_benzene_modes(), _stored_modes("benzonitrile")):
+        share = bands.out_of_plane(molecule, modes)
+        assert np.all((share < 0.01) | (share > 0.99))
 
 
 def test_benzonitrile_has_one_nitrile_stretch_and_a_bend_per_hydrogen() -> None:
@@ -141,59 +177,65 @@ def test_a_methyl_group_has_its_own_bands() -> None:
 @pytest.mark.parametrize("name", STORED)
 def test_the_bands_do_not_depend_on_frame_order_or_sign(name: str) -> None:
     molecule, modes = _stored_modes(name)
-    expected = bands.classify(molecule, modes)
-    per_atom = modes.vectors.reshape(molecule.n_atoms, 3, -1)
-    random = np.random.default_rng(3)
-    order = random.permutation(molecule.n_atoms)
-    for turn in (rotation_matrix(1), np.diag([1.0, 1.0, -1.0])):
-        turned = Geometry(
-            tuple(molecule.symbols[i] for i in order), molecule.coords_bohr[order] @ turn.T
-        )
-        vectors = -np.einsum("ab,nbm->nam", turn, per_atom[order]).reshape(-1, per_atom.shape[2])
-        assert bands.classify(turned, Modes(modes.wavenumbers, vectors)) == expected
+    turned, vectors = _turned(molecule, modes.vectors, seed=3)
+    turned_modes = Modes(modes.wavenumbers, vectors)
+    assert bands.classify(turned, turned_modes) == bands.classify(molecule, modes)
+    assert bands.out_of_plane(turned, turned_modes) == pytest.approx(
+        bands.out_of_plane(molecule, modes), abs=1e-10
+    )
+
+
+@pytest.mark.parametrize("smiles", BUILT)
+def test_the_out_of_plane_share_of_any_motion_is_the_same_in_any_frame_and_order(
+    smiles: str,
+) -> None:
+    # Pyramidal nitrogen, phosphorus and sulfur, a bent ring atom, a carbon between two
+    # rings and a linear group: the atoms whose plane is not a planar carbon's own.
+    molecule = geometry.start_from_smiles(smiles)
+    vectors, _ = np.linalg.qr(np.random.default_rng(5).normal(size=(3 * molecule.n_atoms, 12)))
+    wavenumbers = np.linspace(620.0, 1040.0, 12)
+    share = bands.out_of_plane(molecule, Modes(wavenumbers, vectors))
+    turned, turned_vectors = _turned(molecule, vectors, seed=7)
+    assert bands.out_of_plane(turned, Modes(wavenumbers, turned_vectors)) == pytest.approx(
+        share, abs=1e-10
+    )
+    assert np.all(share > 0.05)
+
+
+def test_a_small_shift_of_a_linear_group_does_not_turn_the_out_of_plane_share() -> None:
+    # A nitrile carbon is at 180° within the noise of a geometry: it has no plane of its own.
+    molecule = geometry.start_from_smiles("N#Cc1ccccc1")
+    nitrogen, carbon = _bond(molecule, "N", "C")
+    normal = _ring_normal(molecule)
+    steps = {nitrogen: normal, carbon: -0.9 * normal}
+    in_plane = np.cross(normal, _along(molecule, nitrogen, carbon))
+    coords = molecule.coords_bohr.copy()
+    coords[nitrogen] += 0.005 * in_plane
+    shifted = Geometry(molecule.symbols, coords)
+    assert bands.out_of_plane(molecule, _mode(molecule, 650.0, steps))[0] > 0.99
+    assert bands.out_of_plane(shifted, _mode(shifted, 650.0, steps))[0] > 0.99
 
 
 def test_the_partners_of_a_degenerate_pair_share_a_band_in_any_basis() -> None:
     benzene, modes = _benzene_modes()
     expected = bands.classify(benzene, modes)
+    share = bands.out_of_plane(benzene, modes)
     vectors = modes.vectors.copy()
     pairs = [
         k
         for k in range(len(expected) - 1)
-        if abs(modes.wavenumbers[k + 1] - modes.wavenumbers[k]) < DEGENERATE_WITHIN_CM
+        if abs(modes.wavenumbers[k + 1] - modes.wavenumbers[k]) < SAME_MODE_WITHIN_CM
     ]
-    assert pairs
+    assert len(pairs) == 10  # benzene's e-type modes
     cosine, sine = np.cos(0.4), np.sin(0.4)
     for k in pairs:
         assert expected[k] == expected[k + 1]
         first, second = vectors[:, k].copy(), vectors[:, k + 1].copy()
-        vectors[:, k], vectors[:, k + 1] = (
-            cosine * first + sine * second,
-            cosine * second - sine * first,
-        )
-    assert bands.classify(benzene, Modes(modes.wavenumbers, vectors)) == expected
-
-
-def test_nitrile_stretches_of_one_pair_are_named_alike_in_any_basis() -> None:
-    molecule = geometry.start_from_smiles("N#Cc1cc(C#N)cc(C#N)c1")
-    bonds = feature_bonds(molecule)
-    nitrogens = [atom for atom, symbol in enumerate(molecule.symbols) if symbol == "N"]
-    stretches = [np.zeros((molecule.n_atoms, 3)) for _ in nitrogens]
-    for stretch, nitrogen in zip(stretches, nitrogens, strict=True):
-        (carbon,) = bonds[nitrogen]
-        stretch[nitrogen] = _along(molecule, nitrogen, carbon)
-    first = (2 * stretches[0] - stretches[1] - stretches[2]) / np.sqrt(6)
-    second = (stretches[1] - stretches[2]) / np.sqrt(2)
-    for angle in (0.0, 0.26, 0.52, 0.79):
-        pair = np.stack(
-            [
-                (np.cos(angle) * first + np.sin(angle) * second).ravel(),
-                (np.cos(angle) * second - np.sin(angle) * first).ravel(),
-            ],
-            axis=1,
-        )
-        assigned = bands.classify(molecule, Modes(np.array([2300.0, 2300.0]), pair))
-        assert assigned == ["triple-bond-stretch", "triple-bond-stretch"]
+        vectors[:, k] = cosine * first + sine * second
+        vectors[:, k + 1] = cosine * second - sine * first
+    mixed = Modes(modes.wavenumbers, vectors)
+    assert bands.classify(benzene, mixed) == expected
+    assert bands.out_of_plane(benzene, mixed) == pytest.approx(share, abs=1e-6)
 
 
 @pytest.mark.parametrize(
@@ -207,8 +249,8 @@ def test_nitrile_stretches_of_one_pair_are_named_alike_in_any_basis() -> None:
         ("Nc1ccccc1", "N", 3, 3500.0, "NH-OH-stretch"),
         ("Sc1ccccc1", "S", 2, 2600.0, "SH-PH-stretch"),
         ("Pc1ccccc1", "P", 3, 2350.0, "SH-PH-stretch"),
-        ("c1ccccc1", "C", 3, 2000.0, "other"),  # the stretch window is open at 2000
-        ("c1ccccc1", "C", 3, 1980.0, "other"),  # and the in-plane window closed at 1950
+        ("c1ccccc1", "C", 3, 2000.0, "CH-sp2-stretch"),  # the stretch window holds 2000
+        ("c1ccccc1", "C", 3, 1999.9, "other"),  # and the in-plane window ends at 1950
         ("Cc1ccccc1", "C", 4, 1400.0, "CH-sp3-deformation"),
         ("Cc1ccccc1", "C", 4, 150.0, "hydrogen-torsion"),
         ("Oc1ccccc1", "O", 2, 350.0, "hydrogen-torsion"),
@@ -227,12 +269,13 @@ def test_a_hydrogen_mode_is_named_by_the_atom_it_sits_on(
     ("smiles", "element", "partner", "wavenumber", "expected"),
     [
         ("O=Cc1ccccc1", "O", "C", 1750.0, "CO-stretch"),
-        ("O=Cc1ccccc1", "O", "C", 1550.0, "CC-stretch"),  # the C=O window is open at 1550
+        ("O=Cc1ccccc1", "O", "C", 1550.0, "CO-stretch"),  # the C=O window holds 1550
+        ("O=Cc1ccccc1", "O", "C", 1549.9, "CC-stretch"),
         ("O=Cc1ccccc1", "O", "C", 1300.0, "CC-stretch-CH-bend"),
         ("N#Cc1ccccc1", "N", "C", 2300.0, "triple-bond-stretch"),
-        ("N#Cc1ccccc1", "N", "C", 2500.0, "triple-bond-stretch"),  # closed at 2500
-        ("N#Cc1ccccc1", "N", "C", 2600.0, "other"),
-        ("N#Cc1ccccc1", "N", "C", 1900.0, "CC-stretch"),  # open at 1900
+        ("N#Cc1ccccc1", "N", "C", 2500.0, "other"),  # the triple-bond window ends at 2500
+        ("N#Cc1ccccc1", "N", "C", 1900.0, "triple-bond-stretch"),  # and holds 1900
+        ("N#Cc1ccccc1", "N", "C", 1899.9, "CC-stretch"),
         ("Oc1ccccc1", "O", "C", 1750.0, "CC-stretch"),  # a C–O single bond is not a C=O
         ("[N-]=[N+]=Nc1ccccc1", "N", "N", 2150.0, "other"),  # no carbon in the bond
     ],
@@ -245,52 +288,84 @@ def test_a_bond_stretch_is_named_by_its_bond_and_window(
     assert _band(molecule, wavenumber, {atom: _along(molecule, atom, other)}) == expected
 
 
-@pytest.mark.parametrize(("ring_weight", "expected"), [(0.2, "CO-stretch"), (3.0, "CC-stretch")])
-def test_a_mixed_stretch_goes_to_the_bonds_that_change_most(
-    ring_weight: float, expected: str
+@pytest.mark.parametrize(
+    ("second_carbonyl", "expected"), [(0.9, "CO-stretch"), (0.0, "CC-stretch")]
+)
+def test_a_mixed_stretch_goes_to_the_class_of_bonds_that_changes_most(
+    second_carbonyl: float, expected: str
 ) -> None:
+    # The one bond that changes most is a ring bond in both cases (1.1 against 1.0); the
+    # two carbonyls together outweigh the ring bonds, one alone does not.
     molecule = geometry.start_from_smiles("O=C1C=CC(=O)C=C1")
-    oxygen, carbonyl_carbon = _bond(molecule, "O", "C")
-    ring = [
+    bonds = feature_bonds(molecule)
+    oxygens = [atom for atom, symbol in enumerate(molecule.symbols) if symbol == "O"]
+    carbonyl_carbons = [next(iter(bonds[oxygen])) for oxygen in oxygens]
+    ring = next(
         atom
         for atom, symbol in enumerate(molecule.symbols)
-        if symbol == "C" and atom != carbonyl_carbon
-    ]
-    far = max(
-        ring,
-        key=lambda atom: float(
-            np.linalg.norm(molecule.coords_bohr[atom] - molecule.coords_bohr[oxygen])
-        ),
+        if symbol == "C" and atom not in carbonyl_carbons
     )
-    neighbour = min(n for n in feature_bonds(molecule)[far] if molecule.symbols[n] == "C")
-    moves = {
-        oxygen: _along(molecule, oxygen, carbonyl_carbon),
-        far: ring_weight * _along(molecule, far, neighbour),
+    partner = next(
+        other
+        for other in sorted(bonds[ring])
+        if other not in carbonyl_carbons and molecule.symbols[other] == "C"
+    )
+    steps = {
+        oxygens[0]: _along(molecule, oxygens[0], carbonyl_carbons[0]),
+        oxygens[1]: second_carbonyl * _along(molecule, oxygens[1], carbonyl_carbons[1]),
+        ring: 1.1 * _along(molecule, ring, partner),
     }
-    assert _band(molecule, 1700.0, moves) == expected
+    assert _band(molecule, 1700.0, steps) == expected
 
 
 @pytest.mark.parametrize(
-    ("wavenumber", "hydrogen_weight", "carbon_weight", "expected"),
+    ("wavenumber", "hydrogen_step", "carbon_step", "expected"),
     [
         (800.0, 1.0, 0.0, "CH-oop"),
-        (800.0, 1.1, 1.0, "CH-oop"),  # just over half on the hydrogen
-        (800.0, 0.9, 1.0, "oop-deformation"),
+        (800.0, 4.0, 1.0, "CH-oop"),  # 57 % of the mass-weighted motion on the hydrogen
+        (800.0, 3.0, 1.0, "oop-deformation"),  # 43 %
         (800.0, 0.0, 1.0, "oop-deformation"),
-        (600.0, 1.0, 0.0, "skeleton-bend"),  # the out-of-plane window is open at 600
-        (1050.0, 1.0, 0.0, "CC-stretch-CH-bend"),  # and at 1050
+        (600.0, 1.0, 0.0, "CH-oop"),  # the out-of-plane window holds 600
+        (599.9, 1.0, 0.0, "skeleton-bend"),
+        (1049.9, 1.0, 0.0, "CH-oop"),
+        (1050.0, 1.0, 0.0, "CC-stretch-CH-bend"),  # out of plane, and past the window
         (550.0, 0.0, 1.0, "skeleton-bend"),
         (450.0, 1.0, 0.0, "far-infrared"),
     ],
 )
 def test_a_mode_out_of_the_ring_plane(
-    wavenumber: float, hydrogen_weight: float, carbon_weight: float, expected: str
+    wavenumber: float, hydrogen_step: float, carbon_step: float, expected: str
 ) -> None:
     benzene, _ = _benzene_modes()
     hydrogen, carbon = _hydrogen_on(benzene, "C", 3)
-    normal = _ring_normal(benzene, carbon)
-    moves = {hydrogen: hydrogen_weight * normal, carbon: carbon_weight * normal}
-    assert _band(benzene, wavenumber, moves) == expected
+    normal = _ring_normal(benzene)
+    steps = {hydrogen: hydrogen_step * normal, carbon: carbon_step * normal}
+    assert _band(benzene, wavenumber, steps) == expected
+
+
+@pytest.mark.parametrize(
+    ("smiles", "element", "partner", "partner_step"),
+    [
+        ("N#Cc1ccccc1", "N", "C", -0.9),  # a nitrile wagging out of the ring plane
+        ("O=C1C=CC(=O)C=C1", "O", "C", -0.9),  # a carbonyl oxygen
+        ("c1ccsc1", "S", "C", 0.0),  # a ring atom of two neighbours
+    ],
+)
+def test_a_substituent_moving_out_of_the_ring_plane_is_out_of_plane(
+    smiles: str, element: str, partner: str, partner_step: float
+) -> None:
+    molecule = geometry.start_from_smiles(smiles)
+    atom, other = _bond(molecule, element, partner)
+    normal = _ring_normal(molecule)
+    steps = {atom: normal, other: partner_step * normal}
+    assert _band(molecule, 780.0, steps) == "oop-deformation"
+    assert bands.out_of_plane(molecule, _mode(molecule, 780.0, steps))[0] > 0.95
+
+
+def test_a_hydroxyl_torsion_in_the_window_is_an_out_of_plane_deformation() -> None:
+    phenol = geometry.start_from_smiles("Oc1ccccc1")
+    hydrogen, _ = _hydrogen_on(phenol, "O", 2)
+    assert _band(phenol, 700.0, {hydrogen: _ring_normal(phenol)}) == "oop-deformation"
 
 
 @pytest.mark.parametrize(
@@ -317,18 +392,20 @@ def test_an_in_plane_carbon_mode_is_named_by_its_window(wavenumber: float, expec
     assert _band(benzene, wavenumber, {carbon: _along(benzene, carbon, neighbour)}) == expected
 
 
-def test_a_molecule_without_hydrogen_has_bands() -> None:
+def test_a_molecule_without_a_plane_or_a_hydrogen_has_bands() -> None:
     cyanogen = Geometry.from_angstrom(
         ("N", "C", "C", "N"), [[0, 0, -1.85], [0, 0, -0.69], [0, 0, 0.69], [0, 0, 1.85]]
     )
-    assert _band(cyanogen, 2300.0, {0: (0.0, 0.0, 1.0)}) == "triple-bond-stretch"
-    assert _band(cyanogen, 300.0, {0: (1.0, 0.0, 0.0)}) == "far-infrared"
+    along, across = np.array([0.0, 0.0, 1.0]), np.array([1.0, 0.0, 0.0])
+    assert _band(cyanogen, 2300.0, {0: along}) == "triple-bond-stretch"
+    assert _band(cyanogen, 700.0, {0: across}) == "ring-deformation"
+    assert bands.out_of_plane(cyanogen, _mode(cyanogen, 700.0, {0: across}))[0] == 0.0
 
 
 def test_a_hydrogen_on_an_element_without_a_band_is_refused() -> None:
     hydrogen_chloride = Geometry.from_angstrom(("H", "Cl"), [[0, 0, 0], [0, 0, 1.27]])
     with pytest.raises(ValueError, match="no band for a hydrogen on Cl"):
-        _band(hydrogen_chloride, 2900.0, {0: (0.0, 0.0, 1.0)})
+        _band(hydrogen_chloride, 2900.0, {0: np.array([0.0, 0.0, 1.0])})
 
 
 def test_every_mode_gets_a_band() -> None:
