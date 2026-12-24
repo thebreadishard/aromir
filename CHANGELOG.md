@@ -7,6 +7,13 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- `aromir.bands`: a mode's band and the kind the band belongs to, beside the four families
+  and without changing them. A band is named by the atoms that move — which hydrogens,
+  which bond stretches most, how much ring-hydrogen motion points out of that ring's own
+  plane — so a C=O stretch, a nitrile stretch and an N–H stretch are told apart, and a
+  twisted molecule or one with a methyl group keeps its C–H out-of-plane bends: the stored
+  biphenyl has ten by this rule and none by the family rule. Five kinds, sixteen bands with
+  the rest; nothing reads them yet — the evaluation and the certificate still go by family.
 - Phosphorus is in the agreed scope (H, C, N, O, P, S) and is a network input by the
   networks' recipe: the primitive setting `phosphorus` adds an element slot for P to each
   half of a pair's features. Networks without the setting, the bundled ones among them,
